@@ -480,5 +480,12 @@
   "Settings_LauncherHotkey": "启动器",
   "Settings_LauncherHotkeyDesc": "可选，双击 Ctrl 之外的另一种打开方式",
   "Settings_DialogJumpHotkey": "对话框跳转",
-  "Settings_DialogJumpHotkeyDesc": "只在打开/保存对话框处于前台时生效"
+  "Settings_DialogJumpHotkeyDesc": "只在打开/保存对话框处于前台时生效",
+  "Settings_RowInvalidWeb": "需要不含空格的关键字，以及包含 {q} 的网址。",
+  "Settings_RowInvalidCustom": "需要名称和程序。",
+  "Settings_RowDuplicateKeyword": "已有另一个搜索使用了这个关键字。",
+  "Settings_RowDuplicateName": "已有另一个命令使用了这个名称。",
+  "Settings_CustomHotkeyTaken": "这个快捷键已被占用。",
+  "Settings_CustomLimit": "只有前 {0} 个命令可以设置快捷键。",
+  "Settings_DialogJumpHotkeyClash": "这个快捷键已被 ClipNest 的另一个快捷键使用。"
 }

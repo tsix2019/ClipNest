@@ -23,7 +23,7 @@ public sealed class AppHost : IDisposable
     public const int LauncherHotkeyId = 6;
     public const int DialogJumpHotkeyId = 7;
     public const int CustomCommandHotkeyBase = 100; // ids 100…199, one per custom command
-    private const int CustomCommandHotkeyCount = 100;
+    public const int CustomCommandHotkeyCount = 100;
 
     private static readonly AppInfoView UnknownApp = new("", ColorMath.NeutralHeader, null);
 

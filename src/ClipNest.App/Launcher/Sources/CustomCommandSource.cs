@@ -16,7 +16,7 @@ internal sealed class CustomCommandSource(AppHost host) : ILauncherSource
         var head = space < 0 ? text : text[..space];
         var rest = space < 0 ? "" : text[(space + 1)..].Trim();
         var list = new List<LauncherItem>();
-        foreach (var command in host.Settings.CustomCommands)
+        foreach (var command in host.Settings.CustomCommands.Where(c => c.IsValid))
         {
             MatchResult? match = null;
             if (head.Length > 0 && (match = Matcher.Match(head, new MatchTarget(command.Name))) is null) continue;

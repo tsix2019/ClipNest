@@ -140,6 +140,7 @@
                         </views:SettingRow>
 
                         <InfoBar x:Name="HotkeyError" Severity="Error" IsClosable="False" Message="{l:Tr Key=Settings_HotkeyTaken}" />
+                        <InfoBar x:Name="DialogJumpClashError" Severity="Error" IsClosable="False" Message="{l:Tr Key=Settings_DialogJumpHotkeyClash}" />
 
                         <Button Content="{l:Tr Key=Settings_ResetShortcuts}" Click="ResetShortcuts_Click" Margin="0,8,0,0" />
 
@@ -235,6 +236,7 @@
                         <Border Style="{StaticResource SettingsCardStyle}">
                             <StackPanel Spacing="6">
                                 <StackPanel x:Name="CustomList" Spacing="6" />
+                                <TextBlock x:Name="CustomLimitText" Visibility="Collapsed" TextWrapping="Wrap" Opacity="0.7" />
                                 <Button Content="{l:Tr Key=Settings_Add}" Click="CustomAdd_Click" />
                             </StackPanel>
                         </Border>

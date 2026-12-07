@@ -356,8 +356,19 @@ public sealed partial class SettingsWindow : Window
 
     private void DialogJumpHotkeyBox_GestureChanged(object? sender, HotkeyGesture gesture)
     {
-        // Registered only while a dialog is in front, so there is nothing to test-register here.
-        _host.Settings.DialogJumpHotkey = gesture.IsValid ? gesture.ToString() : "";
+        // Registered only while a dialog is in front, so it cannot be test-registered; compare with the other shortcuts instead.
+        var text = gesture.IsValid ? gesture.ToString() : "";
+        var s = _host.Settings;
+        var others = new[] { s.PanelHotkey, s.StackHotkey, s.CaptureHotkey, s.PinHotkey, s.PinClickThroughHotkey, s.LauncherHotkey }
+            .Concat(s.CustomCommands.Select(c => c.Hotkey));
+        if (text.Length > 0 && others.Any(o => HotkeyGesture.TryParse(o, out var og) && og.IsValid && string.Equals(og.ToString(), text, StringComparison.OrdinalIgnoreCase)))
+        {
+            DialogJumpHotkeyBox.Gesture = HotkeyGesture.TryParse(s.DialogJumpHotkey, out var old) ? old : default;
+            DialogJumpClashError.IsOpen = true;
+            return;
+        }
+        DialogJumpClashError.IsOpen = false;
+        s.DialogJumpHotkey = text;
         Save();
         _host.DialogJump.Apply();
     }
@@ -532,6 +543,7 @@ public sealed partial class SettingsWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
+            FlushSlider();
             _host.FileIndex.StateChanged -= RefreshIndexStatus;
         };
     }
@@ -566,11 +578,32 @@ public sealed partial class SettingsWindow : Window
         _host.ApplyLauncherTrigger();
     }
 
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _sliderTimer;
+    private bool _sliderPending;
+
     private void DoubleCtrlSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         if (_loading) return;
-        _host.Settings.DoubleCtrlIntervalMs = (int)e.NewValue;
         DoubleCtrlSpeedRow.Description = Loc.Format("Settings_DoubleCtrlSpeedDesc", (int)e.NewValue);
+        // Dragging fires many changes: save and re-apply once the slider has been still for a moment.
+        _sliderPending = true;
+        if (_sliderTimer is null)
+        {
+            _sliderTimer = DispatcherQueue.CreateTimer();
+            _sliderTimer.Interval = TimeSpan.FromMilliseconds(300);
+            _sliderTimer.IsRepeating = false;
+            _sliderTimer.Tick += (_, _) => FlushSlider();
+        }
+        _sliderTimer.Stop();
+        _sliderTimer.Start();
+    }
+
+    private void FlushSlider()
+    {
+        _sliderTimer?.Stop();
+        if (!_sliderPending) return;
+        _sliderPending = false;
+        _host.Settings.DoubleCtrlIntervalMs = (int)DoubleCtrlSlider.Value;
         Save();
         _host.ApplyLauncherTrigger();
     }
@@ -591,34 +624,109 @@ public sealed partial class SettingsWindow : Window
         RefreshIndexStatus();
     }
 
+    // Rows are edited as drafts: the live settings object (and the saved file) only ever sees valid values.
+    // A new row stays UI-only until it first becomes valid; an invalid edit keeps the last valid values and shows an inline error.
+
+    private readonly List<Core.Launcher.WebSearchEngine> _webDrafts = [];
+    private readonly List<Core.Launcher.CustomCommand> _customDrafts = [];
+
+    private static TextBlock NewRowError() => new()
+    {
+        Visibility = Visibility.Collapsed,
+        TextWrapping = TextWrapping.Wrap,
+        Foreground = ThemeManager.Brush("SystemFillColorCriticalBrush"),
+        Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+    };
+
+    private static void SetRowError(TextBlock error, string? key)
+    {
+        error.Text = key is null ? "" : Loc.Get(key);
+        error.Visibility = key is null ? Visibility.Collapsed : Visibility.Visible;
+        ToolTipService.SetToolTip(error, key is null ? null : error.Text);
+    }
+
+    /// <summary>Commits a row when focus leaves a box or Enter is pressed.</summary>
+    private static void CommitOn(TextBox box, Action commit)
+    {
+        box.LostFocus += (_, _) => commit();
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Enter)
+            {
+                commit();
+                e.Handled = true;
+            }
+        };
+    }
+
     private void RefreshWebList()
     {
         WebList.Children.Clear();
-        foreach (var engine in _host.Settings.WebSearches.ToList())
+        foreach (var engine in _host.Settings.WebSearches.Concat(_webDrafts).ToList())
         {
             var keyword = new TextBox { Text = engine.Keyword, Width = 70, PlaceholderText = Loc.Get("Settings_Keyword") };
             var name = new TextBox { Text = engine.Name, Width = 110, PlaceholderText = Loc.Get("Settings_Name") };
             var url = new TextBox { Text = engine.Url, Width = 300, PlaceholderText = Loc.Get("Settings_Url") };
+            var error = NewRowError();
             void Commit()
             {
-                engine.Keyword = keyword.Text.Trim();
-                engine.Name = name.Text.Trim();
-                engine.Url = url.Text.Trim();
-                if (engine.IsValid) Save();
+                var kw = keyword.Text.Trim();
+                var candidate = new Core.Launcher.WebSearchEngine { Keyword = kw, Name = name.Text.Trim(), Url = url.Text.Trim() };
+                var live = _host.Settings.WebSearches.Contains(engine);
+                if (!live && kw.Length == 0 && candidate.Name.Length == 0 && candidate.Url is "" or "https://")
+                {
+                    SetRowError(error, null); // an untouched new row is not an error yet
+                    return;
+                }
+                string? problem = null;
+                if (!candidate.IsValid) problem = "Settings_RowInvalidWeb";
+                else if (_host.Settings.WebSearches.Any(o => !ReferenceEquals(o, engine) && string.Equals(o.Keyword.Trim(), kw, StringComparison.OrdinalIgnoreCase)))
+                    problem = "Settings_RowDuplicateKeyword";
+                SetRowError(error, problem);
+                if (problem is not null) return;
+
+                var oldKeyword = engine.Keyword;
+                engine.Keyword = candidate.Keyword;
+                engine.Name = candidate.Name;
+                engine.Url = candidate.Url;
+                if (live)
+                {
+                    if (string.Equals(_host.Settings.DefaultWebSearch, oldKeyword, StringComparison.OrdinalIgnoreCase)) _host.Settings.DefaultWebSearch = kw;
+                }
+                else
+                {
+                    _webDrafts.Remove(engine);
+                    _host.Settings.WebSearches.Add(engine);
+                }
+                Save();
+                RefreshDefaultEngineBox();
             }
-            keyword.LostFocus += (_, _) => Commit();
-            name.LostFocus += (_, _) => Commit();
-            url.LostFocus += (_, _) => Commit();
+            CommitOn(keyword, Commit);
+            CommitOn(name, Commit);
+            CommitOn(url, Commit);
             var remove = new Button { Content = new FontIcon { Glyph = "\uE74D", FontSize = 12 } };
             ToolTipService.SetToolTip(remove, Loc.Get("Settings_Remove"));
             remove.Click += (_, _) =>
             {
-                _host.Settings.WebSearches.Remove(engine);
-                Save();
+                _webDrafts.Remove(engine);
+                if (_host.Settings.WebSearches.Remove(engine)) Save();
                 RefreshWebList();
             };
-            WebList.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { keyword, name, url, remove } });
+            WebList.Children.Add(new StackPanel
+            {
+                Spacing = 2,
+                Children =
+                {
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { keyword, name, url, remove } },
+                    error,
+                },
+            });
         }
+        RefreshDefaultEngineBox();
+    }
+
+    private void RefreshDefaultEngineBox()
+    {
         var was = _loading;
         _loading = true; // refilling the box is not a choice of the user
         DefaultEngineBox.Items.Clear();
@@ -630,12 +738,13 @@ public sealed partial class SettingsWindow : Window
 
     private void WebAdd_Click(object sender, RoutedEventArgs e)
     {
-        _host.Settings.WebSearches.Add(new Core.Launcher.WebSearchEngine { Keyword = "", Name = "", Url = "https://" });
-        RefreshWebList(); // saved once valid (on focus loss)
+        _webDrafts.Add(new Core.Launcher.WebSearchEngine { Keyword = "", Name = "", Url = "https://" });
+        RefreshWebList(); // saved once valid
     }
 
     private void WebReset_Click(object sender, RoutedEventArgs e)
     {
+        _webDrafts.Clear();
         _host.Settings.WebSearches = Core.Launcher.WebSearchEngine.Defaults();
         Save();
         RefreshWebList();
@@ -651,45 +760,109 @@ public sealed partial class SettingsWindow : Window
     private void RefreshCustomList()
     {
         CustomList.Children.Clear();
-        foreach (var command in _host.Settings.CustomCommands.ToList())
+        foreach (var command in _host.Settings.CustomCommands.Concat(_customDrafts).ToList())
         {
             var name = new TextBox { Text = command.Name, Width = 100, PlaceholderText = Loc.Get("Settings_Name") };
             var program = new TextBox { Text = command.Program, Width = 180, PlaceholderText = Loc.Get("Settings_Program") };
             var args = new TextBox { Text = command.Arguments, Width = 160, PlaceholderText = Loc.Get("Settings_Arguments") };
             var hotkey = new HotkeyBox();
             if (HotkeyGesture.TryParse(command.Hotkey, out var g)) hotkey.Gesture = g;
+            var error = NewRowError();
             void Commit()
             {
-                command.Name = name.Text.Trim();
-                command.Program = program.Text.Trim();
-                command.Arguments = args.Text;
-                if (command.IsValid) Save();
+                var candidate = new Core.Launcher.CustomCommand { Name = name.Text.Trim(), Program = program.Text.Trim(), Arguments = args.Text, Hotkey = command.Hotkey };
+                var live = _host.Settings.CustomCommands.Contains(command);
+                if (!live && candidate.Name.Length == 0 && candidate.Program.Length == 0 && candidate.Arguments.Length == 0)
+                {
+                    SetRowError(error, null); // an untouched new row is not an error yet
+                    return;
+                }
+                string? problem = null;
+                if (!candidate.IsValid) problem = "Settings_RowInvalidCustom";
+                else if (_host.Settings.CustomCommands.Any(o => !ReferenceEquals(o, command) && string.Equals(o.Name.Trim(), candidate.Name, StringComparison.OrdinalIgnoreCase)))
+                    problem = "Settings_RowDuplicateName";
+                SetRowError(error, problem);
+                if (problem is not null) return;
+
+                command.Name = candidate.Name;
+                command.Program = candidate.Program;
+                command.Arguments = candidate.Arguments;
+                if (!live)
+                {
+                    _customDrafts.Remove(command);
+                    _host.Settings.CustomCommands.Add(command);
+                    if (command.Hotkey.Length > 0 && _host.RegisterHotkeys().Contains(command.Hotkey))
+                    {
+                        command.Hotkey = "";
+                        hotkey.Gesture = default;
+                        _host.RegisterHotkeys();
+                        SetRowError(error, "Settings_CustomHotkeyTaken");
+                    }
+                    ShowCustomLimit();
+                }
+                Save();
             }
-            name.LostFocus += (_, _) => Commit();
-            program.LostFocus += (_, _) => Commit();
-            args.LostFocus += (_, _) => Commit();
+            CommitOn(name, Commit);
+            CommitOn(program, Commit);
+            CommitOn(args, Commit);
             hotkey.GestureChanged += (_, gesture) =>
             {
-                command.Hotkey = gesture.IsValid ? gesture.ToString() : "";
+                var text = gesture.IsValid ? gesture.ToString() : "";
+                if (!_host.Settings.CustomCommands.Contains(command))
+                {
+                    command.Hotkey = text; // registered once the row is valid
+                    return;
+                }
+                var previous = command.Hotkey;
+                command.Hotkey = text;
+                var failed = _host.RegisterHotkeys();
+                if (text.Length > 0 && failed.Contains(text))
+                {
+                    command.Hotkey = previous;
+                    hotkey.Gesture = HotkeyGesture.TryParse(previous, out var old) ? old : default;
+                    _host.RegisterHotkeys();
+                    SetRowError(error, "Settings_CustomHotkeyTaken");
+                    return;
+                }
+                SetRowError(error, null);
                 Save();
-                HotkeyError.IsOpen = _host.RegisterHotkeys().Count > 0;
             };
             var remove = new Button { Content = new FontIcon { Glyph = "\uE74D", FontSize = 12 } };
+            ToolTipService.SetToolTip(remove, Loc.Get("Settings_Remove"));
             remove.Click += (_, _) =>
             {
-                _host.Settings.CustomCommands.Remove(command);
-                Save();
-                _host.RegisterHotkeys();
+                _customDrafts.Remove(command);
+                if (_host.Settings.CustomCommands.Remove(command))
+                {
+                    Save();
+                    _host.RegisterHotkeys();
+                }
                 RefreshCustomList();
             };
-            CustomList.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { name, program, args, hotkey, remove } });
+            CustomList.Children.Add(new StackPanel
+            {
+                Spacing = 2,
+                Children =
+                {
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { name, program, args, hotkey, remove } },
+                    error,
+                },
+            });
         }
+        ShowCustomLimit();
+    }
+
+    private void ShowCustomLimit()
+    {
+        var over = _host.Settings.CustomCommands.Count > AppHost.CustomCommandHotkeyCount;
+        CustomLimitText.Text = over ? Loc.Format("Settings_CustomLimit", AppHost.CustomCommandHotkeyCount) : "";
+        CustomLimitText.Visibility = over ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void CustomAdd_Click(object sender, RoutedEventArgs e)
     {
-        _host.Settings.CustomCommands.Add(new Core.Launcher.CustomCommand());
-        RefreshCustomList();
+        _customDrafts.Add(new Core.Launcher.CustomCommand());
+        RefreshCustomList(); // saved once valid
     }
 
     private void RefreshIndexFolders()

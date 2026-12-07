@@ -30,8 +30,9 @@ internal sealed partial class WebSearchSource(AppHost host) : ILauncherSource
                 Key = "url:" + url, Kind = LauncherItemKind.Web, Title = Loc.Format("Launcher_OpenUrl", url), Glyph = "\uE774", Score = 300, Payload = url,
             });
         }
-        var fallback = host.Settings.WebSearches.FirstOrDefault(e => e.Keyword.Equals(host.Settings.DefaultWebSearch, StringComparison.OrdinalIgnoreCase))
-            ?? host.Settings.WebSearches.FirstOrDefault();
+        var valid = host.Settings.WebSearches.Where(e => e.IsValid).ToList();
+        var fallback = valid.FirstOrDefault(e => e.Keyword.Equals(host.Settings.DefaultWebSearch, StringComparison.OrdinalIgnoreCase))
+            ?? valid.FirstOrDefault();
         if (fallback is not null) list.Add(Search(fallback, text, -1000));
         return Task.FromResult<IReadOnlyList<LauncherItem>>(list);
     }

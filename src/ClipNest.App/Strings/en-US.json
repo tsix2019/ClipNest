@@ -480,5 +480,12 @@
   "Settings_LauncherHotkey": "Launcher",
   "Settings_LauncherHotkeyDesc": "Optional, besides double Ctrl",
   "Settings_DialogJumpHotkey": "Dialog jump",
-  "Settings_DialogJumpHotkeyDesc": "Only while an Open/Save dialog is in front"
+  "Settings_DialogJumpHotkeyDesc": "Only while an Open/Save dialog is in front",
+  "Settings_RowInvalidWeb": "Needs a keyword without spaces and a web address containing {q}.",
+  "Settings_RowInvalidCustom": "Needs a name and a program.",
+  "Settings_RowDuplicateKeyword": "Another search already uses this keyword.",
+  "Settings_RowDuplicateName": "Another command already has this name.",
+  "Settings_CustomHotkeyTaken": "That shortcut is already in use.",
+  "Settings_CustomLimit": "Only the first {0} commands can have a shortcut.",
+  "Settings_DialogJumpHotkeyClash": "That shortcut is already used by another ClipNest shortcut."
 }

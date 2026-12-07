@@ -81,6 +81,7 @@ public sealed class AppHost : IDisposable
     public PasteStack Stack { get; private set; } = null!;
     internal Capture.CaptureService Capture { get; private set; } = null!;
     internal Capture.PinManager Pins { get; private set; } = null!;
+    internal Ai.AiService Ai { get; private set; } = null!;
 
     public bool IsPaused => Monitor.Paused;
     public DateTimeOffset? PausedUntil { get; private set; }
@@ -143,6 +144,7 @@ public sealed class AppHost : IDisposable
         Stack = new PasteStack(this);
         Capture = new Capture.CaptureService(this);
         Pins = new Capture.PinManager(this);
+        Ai = new Ai.AiService(this);
 
         var failed = RegisterHotkeys();
         ApplyWinV();
@@ -837,6 +839,7 @@ public sealed class AppHost : IDisposable
     public void Dispose()
     {
         Stack?.Dispose();
+        Ai?.Dispose();
         _winV?.Dispose();
         Enricher?.Dispose();
         Injector?.Dispose();

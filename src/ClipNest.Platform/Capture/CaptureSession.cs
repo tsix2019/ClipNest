@@ -11,6 +11,8 @@ public enum CaptureAction
     Save,
     QuickSave,
     Pin,
+    Ask,
+    Translate,
 }
 
 /// <summary>What happens to a screenshot (clipboard, file, history, pin). Implemented by the app.</summary>
@@ -34,6 +36,9 @@ public sealed record CaptureOptions
     public bool ShowMagnifier { get; init; } = true;
 
     public bool PinEnabled { get; init; }
+
+    /// <summary>"Ask AI" and "Translate" are available (an AI service is configured).</summary>
+    public bool AiEnabled { get; init; }
 
     /// <summary>OCR with word positions (auto-redact); null hides the button.</summary>
     public Func<byte[], int, int, Task<IReadOnlyList<OcrLine>>>? Recognize { get; init; }
@@ -358,6 +363,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
         ToolbarCommand.Redo => Document.CanRedo,
         ToolbarCommand.Pin => _options.PinEnabled,
         ToolbarCommand.Redact => _options.Recognize is not null && !_redacting,
+        ToolbarCommand.Ask or ToolbarCommand.Translate => _options.AiEnabled,
         _ => true,
     };
 
@@ -915,6 +921,12 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
                 return;
             case ToolbarCommand.Redact:
                 _ = RedactAsync();
+                return;
+            case ToolbarCommand.Ask:
+                if (_options.AiEnabled) Finish(CaptureAction.Ask);
+                return;
+            case ToolbarCommand.Translate:
+                if (_options.AiEnabled) Finish(CaptureAction.Translate);
                 return;
             case ToolbarCommand.Save:
                 Finish(CaptureAction.Save);

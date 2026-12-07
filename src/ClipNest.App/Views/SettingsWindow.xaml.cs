@@ -121,6 +121,7 @@ public sealed partial class SettingsWindow : Window
         CaptureCursorToggle.IsOn = s.CaptureCursor;
         MagnifierToggle.IsOn = s.ShowMagnifier;
         CaptureKeysHelp.Text = Loc.Get("Settings_CaptureKeysHelp");
+        LoadAi(s);
         KeysHelp.Text = Loc.Get("Settings_KeysHelp");
 
         ConfidentialToggle.IsOn = s.IgnoreConfidential;
@@ -145,6 +146,7 @@ public sealed partial class SettingsWindow : Window
         GeneralPage.Visibility = tag == "General" ? Visibility.Visible : Visibility.Collapsed;
         ShortcutsPage.Visibility = tag == "Shortcuts" ? Visibility.Visible : Visibility.Collapsed;
         ScreenshotPage.Visibility = tag == "Screenshot" ? Visibility.Visible : Visibility.Collapsed;
+        AiPage.Visibility = tag == "Ai" ? Visibility.Visible : Visibility.Collapsed;
         PrivacyPage.Visibility = tag == "Privacy" ? Visibility.Visible : Visibility.Collapsed;
         AboutPage.Visibility = tag == "About" ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -438,6 +440,117 @@ public sealed partial class SettingsWindow : Window
         if (_loading) return;
         _host.Settings.ShowMagnifier = MagnifierToggle.IsOn;
         Save();
+    }
+
+    // ---------- AI ----------
+
+    /// <summary>(label key, base URL, model, vision) — suggestions; every field stays editable.</summary>
+    private static readonly (string Key, string Url, string Model, bool Vision)[] AiPresets =
+    [
+        ("Settings_AiPresetCustom", "", "", false),
+        ("Settings_AiPresetDeepSeek", "https://api.deepseek.com/v1", "deepseek-chat", false),
+        ("Settings_AiPresetQwen", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-vl-plus", true),
+        ("Settings_AiPresetKimi", "https://api.moonshot.cn/v1", "moonshot-v1-8k-vision-preview", true),
+        ("Settings_AiPresetZhipu", "https://open.bigmodel.cn/api/paas/v4", "glm-4v-flash", true),
+        ("Settings_AiPresetOpenAI", "https://api.openai.com/v1", "gpt-4o-mini", true),
+        ("Settings_AiPresetOllama", "http://localhost:11434/v1", "llava", true),
+    ];
+
+    private static readonly (string Value, string Key)[] AiLanguages =
+    [
+        ("auto", "Settings_AiLangAuto"), ("Simplified Chinese", "Settings_AiLangZh"), ("English", "Settings_AiLangEn"),
+        ("Japanese", "Settings_AiLangJa"), ("Korean", "Settings_AiLangKo"), ("French", "Settings_AiLangFr"),
+        ("German", "Settings_AiLangDe"), ("Spanish", "Settings_AiLangEs"),
+    ];
+
+    private void LoadAi(Core.Settings.AppSettings s)
+    {
+        AiPresetBox.Items.Clear();
+        foreach (var p in AiPresets) AiPresetBox.Items.Add(Loc.Get(p.Key));
+        var preset = Array.FindIndex(AiPresets, p => p.Url.Length > 0 && string.Equals(p.Url, s.AiBaseUrl.Trim(), StringComparison.OrdinalIgnoreCase));
+        AiPresetBox.SelectedIndex = Math.Max(0, preset);
+        AiBaseUrlBox.Text = s.AiBaseUrl;
+        AiKeyBox.Password = Platform.Ai.SecretStore.Unprotect(s.AiKey);
+        AiModelBox.Text = s.AiModel;
+        AiVisionToggle.IsOn = s.AiVision;
+        AiTranslateBox.Items.Clear();
+        foreach (var l in AiLanguages) AiTranslateBox.Items.Add(Loc.Get(l.Key));
+        AiTranslateBox.SelectedIndex = Math.Max(0, Array.FindIndex(AiLanguages, l => string.Equals(l.Value, s.AiTranslateTo, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private void AiPresetBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || AiPresetBox.SelectedIndex <= 0) return;
+        var p = AiPresets[AiPresetBox.SelectedIndex];
+        AiBaseUrlBox.Text = p.Url;
+        AiModelBox.Text = p.Model;
+        AiVisionToggle.IsOn = p.Vision; // saves through its handler
+        SaveAi();
+    }
+
+    private void AiBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (!_loading) SaveAi();
+    }
+
+    private void AiVisionToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _host.Settings.AiVision = AiVisionToggle.IsOn;
+        Save();
+    }
+
+    private void AiTranslateBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || AiTranslateBox.SelectedIndex < 0) return;
+        _host.Settings.AiTranslateTo = AiLanguages[AiTranslateBox.SelectedIndex].Value;
+        Save();
+    }
+
+    private void SaveAi()
+    {
+        var s = _host.Settings;
+        var url = AiBaseUrlBox.Text.Trim();
+        if (s.AiBaseUrl != url) s.AiConsent = false; // a new service: ask again before sending anything
+        s.AiBaseUrl = url;
+        s.AiModel = AiModelBox.Text.Trim();
+        s.AiKey = Platform.Ai.SecretStore.Protect(AiKeyBox.Password.Trim());
+        Save();
+    }
+
+    private async void AiTestButton_Click(object sender, RoutedEventArgs e)
+    {
+        SaveAi();
+        if (!_host.Ai.IsConfigured)
+        {
+            AiTestResult.Text = Loc.Get("Settings_AiTestIncomplete");
+            return;
+        }
+        AiTestButton.IsEnabled = false;
+        AiTestProgress.IsActive = true;
+        AiTestResult.Text = "";
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+            var endpoint = _host.Ai.Endpoint;
+            var reply = await _host.Ai.Client.CompleteAsync(endpoint, [Core.Ai.ChatMessage.User("Reply with the single word: OK")], cts.Token);
+            if (_host.Settings.AiVision)
+            {
+                // A tiny image: does the model accept pictures?
+                var png = await Task.Run(() => _host.Images.EncodePng(new byte[8 * 8 * 4], 8, 8));
+                await _host.Ai.Client.CompleteAsync(endpoint, [Core.Ai.ChatMessage.User("Reply with the single word: OK", png)], cts.Token);
+            }
+            AiTestResult.Text = Loc.Format("Settings_AiTestOk", reply.Trim().Length > 40 ? reply.Trim()[..40] + "…" : reply.Trim());
+        }
+        catch (Exception ex)
+        {
+            AiTestResult.Text = Ai.AiService.Describe(ex);
+        }
+        finally
+        {
+            AiTestButton.IsEnabled = true;
+            AiTestProgress.IsActive = false;
+        }
     }
 
     // ---------- privacy ----------

@@ -56,6 +56,9 @@ public sealed unsafe class PinWindow : IDisposable
     private bool _selecting;
     private bool _hovered;
     private bool _tracking;
+    private PinImage? _alternate;
+    private bool _swapped;
+    private string? _status;
 
     public PinWindow(PinImage image, PointI screenPosition, IPinHost host)
     {
@@ -102,6 +105,49 @@ public sealed unsafe class PinWindow : IDisposable
 
     /// <summary>Text recognized in the image (null until OCR finishes).</summary>
     public IReadOnlyList<OcrLine>? Lines => _lines;
+
+    /// <summary>A short note shown on the pin (e.g. "Translating…"); null hides it.</summary>
+    public string? Status
+    {
+        get => _status;
+        set
+        {
+            _status = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// Shows <paramref name="image"/> (same size, e.g. a translation) and keeps the current one as the alternate the
+    /// menu can switch back to.
+    /// </summary>
+    public void ShowAlternate(PinImage image)
+    {
+        _alternate = Current;
+        Replace(image);
+        _swapped = true;
+    }
+
+    private void SwapAlternate()
+    {
+        if (_alternate is null) return;
+        var other = _alternate;
+        _alternate = Current;
+        Replace(other);
+        _swapped = !_swapped;
+    }
+
+    private void Replace(PinImage image)
+    {
+        Current = image;
+        _source?.Dispose();
+        _source = Surface(image);
+        _selA = _selB = null;
+        var r = ScreenRect;
+        var (w, h) = WindowSize();
+        SetWindowPos(Handle, 0, r.X, r.Y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+        Invalidate();
+    }
 
     /// <summary>Decoded QR code text, if any.</summary>
     public string? QrText { get; private set; }
@@ -251,7 +297,7 @@ public sealed unsafe class PinWindow : IDisposable
         SetZoom(Math.Min(_zoom, (double)ThumbnailSide / Math.Max(Current.Width, Current.Height)));
     }
 
-    private bool TextSelectable => _lines is { Count: > 0 } && !_transformed && !_thumbnail;
+    private bool TextSelectable => _lines is { Count: > 0 } && !_transformed && !_thumbnail && !_swapped;
 
     private PointI ToImage(PointI client) => new((int)(client.X / _zoom), (int)(client.Y / _zoom));
 
@@ -282,9 +328,10 @@ public sealed unsafe class PinWindow : IDisposable
                 }
             }
             if (_hovered && !_clickThrough) p.Rect(0.5f, 0.5f, w - 1, h - 1, Accent, 1);
-            if (_hovered && QrText is { } qr && !_thumbnail)
+            var chipText = _status ?? (_hovered && QrText is { } qr && !_thumbnail ? "QR  " + (qr.Length > 32 ? qr[..32] + "…" : qr) : null);
+            if (chipText is not null)
             {
-                var label = "QR  " + (qr.Length > 32 ? qr[..32] + "…" : qr);
+                var label = chipText;
                 var (tw, th) = p.Measure(label, 12, family: Painter.FallbackFamily);
                 var chip = new RectF(6, h - th - 14, tw + 14, th + 8);
                 p.RoundRect(chip.X, chip.Y, chip.Width, chip.Height, 6, 0xE6202124);
@@ -403,6 +450,7 @@ public sealed unsafe class PinWindow : IDisposable
         Add(2, _lines is null ? T("Pin_ReadingText") : hasText ? T("Pin_CopyText") : T("Pin_NoText"), hasText);
         Add(3, T("Pin_Save") + "\tCtrl+S");
         if (QrText is not null) Add(11, T("Pin_OpenQr"));
+        if (_alternate is not null) Add(13, _swapped ? T("Pin_ShowOriginal") : T("Pin_ShowTranslation"));
         var extras = _host.ExtraMenuItems(this);
         if (extras.Count > 0)
         {
@@ -438,6 +486,7 @@ public sealed unsafe class PinWindow : IDisposable
             case 10: ClickThrough = !_clickThrough; break;
             case 11: if (QrText is { } qr) _host.OpenLink(qr); break;
             case 12: Close(); break;
+            case 13: SwapAlternate(); break;
             case >= 1000: _host.ExtraMenuCommand(this, cmd); break;
         }
     }

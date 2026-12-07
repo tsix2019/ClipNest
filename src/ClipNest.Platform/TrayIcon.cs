@@ -35,6 +35,9 @@ public sealed unsafe class TrayIcon : IDisposable
         _icon = icon;
         _tooltip = tooltip;
         _window.AddHandler(OnMessage);
+        // Explorer runs without admin rights: let its clicks and "taskbar restarted" reach an elevated ClipNest.
+        _window.AllowFromLowerIntegrity(CallbackMessage);
+        _window.AllowFromLowerIntegrity(_taskbarCreated);
         Add();
     }
 

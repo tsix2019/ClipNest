@@ -132,3 +132,22 @@
 - 双击 Ctrl 会和某些软件（例如 IDE 的双击 Shift / Ctrl 快捷键、远程桌面客户端）冲突：提供开关，并在远程桌面窗口为前台时不触发。
 - 拼音字表的体积和多音字带来的误匹配，要实测调整权重。
 - Everything 1.5 的 WM_COPYDATA 兼容性和实例名（`1.5a`）要实测。
+
+## 实现中的偏差
+
+### 计划阶段（Plan 中的 “Deviations from the spec”）
+
+- **COM by vtable slots**, not source-generated interfaces (spec D7 already updated). Only Explorer folder reading uses COM; UWP apps come from WinRT `PackageManager`, Start-menu entries are launched as `.lnk` files.
+- **Dialog jump bar is a WinUI window** created once and reused (like `StackWindow`: no-activate, topmost), not GDI — less new drawing code, themes and DPI for free.
+- **Explorer tracking polls nothing in the background.** Candidates are computed when a file dialog comes to the front (on the STA thread, ≤ 1 s timeout).
+- **File index search is `LIKE` over a precomputed `search_key`** (lower-case name + pinyin initials + full pinyin), then `Matcher` ranks the ≤ 200 rows. Mixed pinyin like `wxin` therefore matches apps (in-memory matcher) but not indexed files; Everything handles its own matching.
+- **Copy file** from the launcher only puts the file on the clipboard (ClipboardWriter tags our writes as internal, so they are not re-recorded); the spec's "also goes into history" is dropped.
+- **Third-party file managers:** Directory Opus only (`dopusrt.exe /info`). Total Commander / Files are out of this release.
+
+### 实现阶段
+
+- **Everything 搜索超时**：单一约 80 ms 的截止时间（计划为 200 ms）；超时后的 3 秒内改用 ClipNest 自己的索引作为后备。
+- **自带索引**也会索引 OneDrive 占位文件（reparse point），但不会进入符号链接 / 目录联接（junction）。
+- **使用频率排序**：每次新选择之前先对计数做衰减（用户决定）。
+- **自定义命令参数**：参数先分词，每个替换值再单独加引号；目标为 cmd / .bat / .cmd 时，含 cmd 元字符的文本会被拒绝；URL 命令对值做 URL 编码，且只打开一个 URL。
+- **对话框栏**：窗口到前台后，最多约 300 ms 内会重新检查一次。

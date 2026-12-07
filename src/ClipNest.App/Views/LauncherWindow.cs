@@ -195,6 +195,8 @@ public sealed partial class LauncherWindow : Window
         Fire(SearchAsync(), "Launcher search"); // empty box: recommendations
     }
 
+    internal void SetQueryForTests(string text) => _box.Text = text;
+
     public void HideNow()
     {
         if (!_shown) return;

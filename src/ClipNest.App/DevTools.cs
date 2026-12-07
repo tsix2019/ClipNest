@@ -56,6 +56,17 @@ internal static class DevTools
                 host.Panel.HideNow();
             }
 
+            // Launcher: open, type, capture, close (light and dark).
+            foreach (var mode in new[] { ThemeManager.Light, ThemeManager.Dark })
+            {
+                ThemeManager.SetMode(mode);
+                host.LauncherWindow.ShowLauncher();
+                host.LauncherWindow.SetQueryForTests("=6*7");
+                await Task.Delay(1500);
+                await SaveAsync((UIElement)host.LauncherWindow.Content, Path.Combine(outDir, $"launcher-{mode}.png"));
+                host.LauncherWindow.HideNow();
+            }
+
             host.Panel.SuppressAutoHide = false;
             host.OpenSettings();
             await Task.Delay(2500);

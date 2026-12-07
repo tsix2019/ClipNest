@@ -126,6 +126,17 @@ public sealed unsafe class OverlayWindow : IDisposable
         Imm32.ImmReleaseContext(Handle, imc);
     }
 
+    /// <summary>
+    /// Takes the keyboard back when clicked: if something else became the foreground window meanwhile, typed text, Esc
+    /// and Enter would go there instead of the overlay.
+    /// </summary>
+    private void TakeFocus()
+    {
+        if (GetForegroundWindow() == Handle) return;
+        WindowStyler.BringToFront(Handle);
+        SetFocus(Handle);
+    }
+
     public static bool IsKeyDown(int vk) => (GetKeyState(vk) & 0x8000) != 0;
 
     public static bool Ctrl => IsKeyDown(0x11);
@@ -183,12 +194,14 @@ public sealed unsafe class OverlayWindow : IDisposable
                     return 0;
                 }
                 case WM_LBUTTONDOWN:
+                    w.TakeFocus();
                     w._input.OnMouseDown(Point(lParam), MouseButton.Left, false);
                     return 0;
                 case WM_LBUTTONDBLCLK:
                     w._input.OnMouseDown(Point(lParam), MouseButton.Left, true);
                     return 0;
                 case WM_RBUTTONDOWN:
+                    w.TakeFocus();
                     w._input.OnMouseDown(Point(lParam), MouseButton.Right, false);
                     return 0;
                 case WM_MBUTTONDOWN:

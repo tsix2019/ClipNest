@@ -570,9 +570,11 @@ public sealed unsafe class PinWindow : IDisposable
     {
         if (_clickThrough) return 0;
         var r = ScreenRect;
-        if (r.Width < 4 * ResizeBorder || r.Height < 4 * ResizeBorder || !r.Contains(screen)) return 0;
-        bool left = screen.X < r.X + ResizeBorder, right = screen.X >= r.Right - ResizeBorder;
-        bool top = screen.Y < r.Y + ResizeBorder, bottom = screen.Y >= r.Bottom - ResizeBorder;
+        // The grab band follows the display scaling (8 px at 100%, 14 px at 175%).
+        var border = Math.Max(ResizeBorder, (int)Math.Round(8 * GetDpiForWindow(Handle) / 96.0));
+        if (r.Width < 4 * border || r.Height < 4 * border || !r.Contains(screen)) return 0;
+        bool left = screen.X < r.X + border, right = screen.X >= r.Right - border;
+        bool top = screen.Y < r.Y + border, bottom = screen.Y >= r.Bottom - border;
         return (top, bottom, left, right) switch
         {
             (true, _, true, _) => 13,  // HTTOPLEFT

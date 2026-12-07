@@ -834,17 +834,18 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
     public void OnWheel(PointI p, int delta)
     {
         _mouse = p;
-        var step = delta > 0 ? -1 : 1; // wheel up = bigger (parent), down = smaller (child)
+        // One event can carry several notches (fast wheels, touchpads).
+        var notches = Math.Max(1, Math.Abs(delta) / 120) * Math.Sign(delta);
         if (_mode == Mode.Hover)
         {
             var max = _windows?.MaxLevel(ToScreen(p)) ?? 0;
-            _level = Math.Clamp(_level + step, -1, max);
+            _level = Math.Clamp(_level - notches, -1, max); // wheel up = bigger (parent), down = smaller (child)
             UpdateHover();
         }
         else if (HasSelection && (_selected?.Kind ?? _tool) is not null)
         {
             // Wheel up = bigger. Turning the wheel on a shape is one undo step.
-            ApplyStyle(new StyleHit(-1, -1, delta > 0 ? 1 : -1), coalesce: true);
+            ApplyStyle(new StyleHit(-1, -1, notches), coalesce: true);
         }
         Refresh();
     }

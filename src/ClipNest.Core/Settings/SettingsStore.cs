@@ -50,12 +50,15 @@ public sealed class SettingsStore(string path)
         if (!HotkeyGesture.TryParse(s.StackHotkey, out _)) s.StackHotkey = "Ctrl+Shift+C";
         s.DoubleCtrlIntervalMs = Math.Clamp(s.DoubleCtrlIntervalMs, 150, 600);
         s.LauncherDisabledSources ??= [];
+        s.LauncherDisabledSources.RemoveAll(string.IsNullOrWhiteSpace);
         s.WebSearches ??= Launcher.WebSearchEngine.Defaults();
         s.WebSearches.RemoveAll(e => e is null || !e.IsValid);
         s.CustomCommands ??= [];
         s.CustomCommands.RemoveAll(c => c is null || !c.IsValid);
         s.FileIndexFolders ??= [];
+        s.FileIndexFolders.RemoveAll(string.IsNullOrWhiteSpace);
         s.FileIndexExcludes ??= [];
+        s.FileIndexExcludes.RemoveAll(string.IsNullOrWhiteSpace);
         s.LauncherHotkey ??= "";
         if (s.LauncherHotkey.Length > 0 && !HotkeyGesture.TryParse(s.LauncherHotkey, out _)) s.LauncherHotkey = "";
         s.DialogJumpHotkey ??= "Ctrl+G";

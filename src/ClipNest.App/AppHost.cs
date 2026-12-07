@@ -223,8 +223,17 @@ public sealed class AppHost : IDisposable
             {
                 Log.Error("GDI+ warm-up", e);
             }
+            try
+            {
+                Launcher.Warm();
+                _ = LauncherWindow; // created hidden, so the first double Ctrl only has to show it
+                DialogJump.Prewarm();
+            }
+            catch (Exception e)
+            {
+                Log.Error("Launcher warm-up", e);
+            }
             MemoryTrimmer.Trim();
-            Launcher.Warm();
             using var p = System.Diagnostics.Process.GetCurrentProcess();
             Log.Info($"Startup trim: workingSet={p.WorkingSet64 / 1048576} MB private={p.PrivateMemorySize64 / 1048576} MB");
         };
@@ -269,10 +278,15 @@ public sealed class AppHost : IDisposable
         try
         {
             var clipboard = command.Arguments.Contains("{clipboard}", StringComparison.Ordinal) || command.Program.Contains("{clipboard}", StringComparison.Ordinal)
-                ? await Task.Run(() => Repository.Query(new Core.Abstractions.ClipQuery(SearchQuery.Empty, Limit: 1)).FirstOrDefault()?.Text ?? "")
+                ? await Task.Run(() => Reader.ReadText() ?? "")
                 : "";
-            if (!command.TryBuildLaunch(query, clipboard, Platform.Shell.ProgramResolver.Resolve, out var target, out var arguments))
-                Tray.ShowNotification("ClipNest", Loc.Format("Launcher_CustomRefused", command.Name));
+            if (!command.TryBuildLaunch(query, clipboard, Platform.Shell.ProgramResolver.Resolve, out var target, out var arguments, out var refusal))
+                Tray.ShowNotification("ClipNest", Loc.Format(refusal switch
+                {
+                    Core.Launcher.LaunchRefusal.ProgramNotFound => "Launcher_CustomNotFound",
+                    Core.Launcher.LaunchRefusal.TooLongOrNul => "Launcher_CustomTooLong",
+                    _ => "Launcher_CustomRefused",
+                }, command.Name));
             else if (!Platform.Shell.ShellLauncher.Open(target, arguments))
                 Tray.ShowNotification("ClipNest", Loc.Format("Launcher_ActionFailed", command.Program));
         }

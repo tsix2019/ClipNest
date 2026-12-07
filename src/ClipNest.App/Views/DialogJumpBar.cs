@@ -69,6 +69,7 @@ public sealed partial class DialogJumpBar : Window
             _buttons.Children.Add(button);
         }
         Follow(dialog);
+        WindowStyler.SetCaptureExcluded(_hwnd, _host.Settings.HideFromCapture); // the setting may have changed since creation
         if (!_shown)
         {
             AppWindow.Show(false);

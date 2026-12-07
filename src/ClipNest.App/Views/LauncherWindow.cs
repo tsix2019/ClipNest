@@ -58,6 +58,9 @@ public sealed partial class LauncherWindow : Window
 
     public bool Expanded { get; private set; }
 
+    /// <summary>Keeps the launcher open when it loses focus (screenshot snapshots only).</summary>
+    public bool SuppressAutoHide { get; set; }
+
     public LauncherWindow(AppHost host)
     {
         _host = host;
@@ -149,14 +152,14 @@ public sealed partial class LauncherWindow : Window
         // The foreground lock can refuse us the focus; then no Deactivated ever comes.
         host.Injector.ForegroundChanged += hwnd =>
         {
-            if (!_shown || _modalOpen || hwnd == 0 || ProcessInfo.IsOwnWindow(hwnd)) return;
+            if (!_shown || _modalOpen || SuppressAutoHide || hwnd == 0 || ProcessInfo.IsOwnWindow(hwnd)) return;
             if (_sinceShow.ElapsedMilliseconds < 500) return; // focus may still settle (tray menu closing)
             HideNow();
         };
 
         Activated += (_, e) =>
         {
-            if (e.WindowActivationState == WindowActivationState.Deactivated && _shown && !_modalOpen) HideNow();
+            if (e.WindowActivationState == WindowActivationState.Deactivated && _shown && !_modalOpen && !SuppressAutoHide) HideNow();
         };
     }
 
@@ -171,6 +174,7 @@ public sealed partial class LauncherWindow : Window
     public void ShowLauncher()
     {
         _host.Injector.CaptureTarget(); // paste results go back to the app the user was in
+        WindowStyler.SetCaptureExcluded(_hwnd, _host.Settings.HideFromCapture); // the setting may have changed since creation
         _service.Apps.RefreshIfStale();
         CloseMenu();
         Expanded = false;
@@ -658,6 +662,7 @@ public sealed partial class LauncherWindow : Window
         if (!Expanded) _preview.Child = null;
         Resize(Math.Max(1, _items.Count));
         Fire(SearchAsync(), "Launcher search");
+        _box.Focus(FocusState.Programmatic); // the expand button must not keep the keyboard
     }
 
     private void SetFilter(Filter filter)

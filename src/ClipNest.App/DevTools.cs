@@ -56,7 +56,8 @@ internal static class DevTools
                 host.Panel.HideNow();
             }
 
-            // Launcher: open, type, capture, close (light and dark).
+            // Launcher: open, type, capture, close (light and dark). Focus moves to the screenshot tool, so it must not auto-hide.
+            host.LauncherWindow.SuppressAutoHide = true;
             foreach (var mode in new[] { ThemeManager.Light, ThemeManager.Dark })
             {
                 ThemeManager.SetMode(mode);
@@ -66,6 +67,7 @@ internal static class DevTools
                 await SaveAsync((UIElement)host.LauncherWindow.Content, Path.Combine(outDir, $"launcher-{mode}.png"));
                 host.LauncherWindow.HideNow();
             }
+            host.LauncherWindow.SuppressAutoHide = false;
 
             host.Panel.SuppressAutoHide = false;
             host.OpenSettings();

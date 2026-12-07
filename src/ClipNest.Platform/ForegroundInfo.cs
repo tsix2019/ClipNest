@@ -8,6 +8,9 @@ public static unsafe class ForegroundInfo
     public static nint Foreground() => User32.GetForegroundWindow();
 
     /// <summary>The window still exists and is not minimized.</summary>
+    /// <summary>The window still exists (minimized counts).</summary>
+    public static bool Exists(nint hwnd) => hwnd != 0 && ShellNative.IsWindow(hwnd);
+
     public static bool IsAlive(nint hwnd) => hwnd != 0 && ShellNative.IsWindow(hwnd) && !ShellNative.IsIconic(hwnd);
 
     public static string ClassName(nint hwnd)
@@ -25,6 +28,7 @@ public static unsafe class ForegroundInfo
     public static bool IsFullScreen(nint hwnd)
     {
         if (hwnd == 0 || !ShellNative.IsWindow(hwnd)) return false;
+        if (ShellNative.IsZoomed(hwnd)) return false; // maximized, even a frameless one (VS Code, Discord), is not full screen
         if (ClassName(hwnd) is "Progman" or "WorkerW" or "Shell_TrayWnd") return false;
         if ((ShellNative.GetWindowLongPtr(hwnd, User32.GWL_STYLE) & ShellNative.WS_CAPTION) == ShellNative.WS_CAPTION) return false;
         if (!ShellNative.GetWindowRect(hwnd, out var r)) return false;

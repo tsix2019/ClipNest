@@ -383,4 +383,32 @@ public class LauncherPlatformTests
             User32.DestroyIcon(info.hIcon);
         }
     }
+
+    [Fact]
+    public void Shell_arguments_survive_drive_roots()
+    {
+        Assert.Equal("/select,\"C:\\Program Files\\a b.txt\"", Shell.ShellLauncher.RevealArguments("C:\\Program Files\\a b.txt"));
+        Assert.Equal("-d C:\\Work", Shell.ShellLauncher.TerminalArguments("C:\\Work"));
+        // A trailing backslash is doubled inside quotes, so it cannot escape the closing quote.
+        Assert.Equal("-d \"D:\\My Files\\\\\"", Shell.ShellLauncher.TerminalArguments("D:\\My Files\\"));
+        Assert.Equal("-d C:\\", Shell.ShellLauncher.TerminalArguments("C:\\"));
+    }
+
+    [Fact]
+    public void Everything_dates_out_of_range_are_dropped_not_fatal()
+    {
+        Assert.Null(Files.EverythingClient.TryFileTime(long.MaxValue));
+        Assert.Null(Files.EverythingClient.TryFileTime(-1));
+        Assert.Null(Files.EverythingClient.TryFileTime(0));
+        Assert.Equal(new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero), Files.EverythingClient.TryFileTime(new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc).ToFileTimeUtc()));
+    }
+
+    [Fact]
+    public void Everything_replies_only_count_from_the_queried_window()
+    {
+        Assert.True(Files.EverythingClient.IsFromTarget(0x1234, 0x1234));
+        Assert.False(Files.EverythingClient.IsFromTarget(0, 0x1234));
+        Assert.False(Files.EverythingClient.IsFromTarget(0x1234, 0));
+        Assert.False(Files.EverythingClient.IsFromTarget(0x7FFF0, 0x7FFF2)); // two non-windows: no shared process
+    }
 }

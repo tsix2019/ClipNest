@@ -119,6 +119,10 @@ internal sealed class FileIndexer : IDisposable
         catch (OperationCanceledException)
         {
         }
+        catch (Exception e) when (_disposed || ct.IsCancellationRequested)
+        {
+            Log.Warn("File index scan stopped: " + e.Message); // the database closed under us on shutdown
+        }
         catch (Exception e)
         {
             Log.Error("File index scan", e);
@@ -156,7 +160,7 @@ internal sealed class FileIndexer : IDisposable
                 var isDir = child is DirectoryInfo;
                 if (isDir && excludes.Contains(child.Name)) continue;
                 yield return new FileEntry(child.FullName, child.Name, isDir, new DateTimeOffset(child.LastWriteTimeUtc, TimeSpan.Zero));
-                if (isDir && child.LinkTarget is null) pending.Push(child.FullName); // symlinks and junctions are listed but not followed (loops)
+                if (isDir && ((child.Attributes & FileAttributes.ReparsePoint) == 0 || child.LinkTarget is null)) pending.Push(child.FullName); // symlinks and junctions are listed but not followed (loops)
             }
         }
     }
@@ -227,6 +231,10 @@ internal sealed class FileIndexer : IDisposable
                     }
                     _host.Repository.UpsertFiles(entries, group.Key, scanId);
                 }
+            }
+            catch (Exception e) when (_disposed)
+            {
+                Log.Warn("File index update stopped: " + e.Message);
             }
             catch (Exception e)
             {

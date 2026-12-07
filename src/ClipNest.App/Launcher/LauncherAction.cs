@@ -62,7 +62,8 @@ internal static class LauncherActions
     private static LauncherAction ForDialog(AppHost host, string path, bool isDirectory)
     {
         // Captured now: the launcher hides before the action runs, and focus changes may detach the service meanwhile.
-        var dialog = host.DialogJump.CurrentDialog;
+        // DialogTarget is the dialog the launcher window was opened over; CurrentDialog only as a fallback.
+        var dialog = host.Launcher.DialogTarget != 0 ? host.Launcher.DialogTarget : host.DialogJump.CurrentDialog;
         return new(Loc.Get("Launcher_InDialog"), "\uE8DA", "Enter", () => host.DialogJump.PickAsync(dialog, path, isDirectory));
     }
 }

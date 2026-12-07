@@ -544,6 +544,17 @@ public sealed partial class SettingsWindow : Window
         {
             _closed = true;
             FlushSlider();
+            foreach (var commit in _webCommits.Concat(_customCommits).ToList())
+            {
+                try
+                {
+                    commit();
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn("Settings row commit on close: " + ex.Message);
+                }
+            }
             _host.FileIndex.StateChanged -= RefreshIndexStatus;
         };
     }
@@ -659,9 +670,14 @@ public sealed partial class SettingsWindow : Window
         };
     }
 
+    // Each live row's commit, so Closed can save the row still being edited (invalid drafts are dropped).
+    private readonly List<Action> _webCommits = [];
+    private readonly List<Action> _customCommits = [];
+
     private void RefreshWebList()
     {
         WebList.Children.Clear();
+        _webCommits.Clear();
         foreach (var engine in _host.Settings.WebSearches.Concat(_webDrafts).ToList())
         {
             var keyword = new TextBox { Text = engine.Keyword, Width = 70, PlaceholderText = Loc.Get("Settings_Keyword") };
@@ -701,6 +717,7 @@ public sealed partial class SettingsWindow : Window
                 Save();
                 RefreshDefaultEngineBox();
             }
+            _webCommits.Add(Commit);
             CommitOn(keyword, Commit);
             CommitOn(name, Commit);
             CommitOn(url, Commit);
@@ -760,6 +777,7 @@ public sealed partial class SettingsWindow : Window
     private void RefreshCustomList()
     {
         CustomList.Children.Clear();
+        _customCommits.Clear();
         foreach (var command in _host.Settings.CustomCommands.Concat(_customDrafts).ToList())
         {
             var name = new TextBox { Text = command.Name, Width = 100, PlaceholderText = Loc.Get("Settings_Name") };
@@ -802,6 +820,7 @@ public sealed partial class SettingsWindow : Window
                 }
                 Save();
             }
+            _customCommits.Add(Commit);
             CommitOn(name, Commit);
             CommitOn(program, Commit);
             CommitOn(args, Commit);

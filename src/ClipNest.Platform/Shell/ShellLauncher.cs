@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using ClipNest.Core.Launcher;
 using ClipNest.Platform.Native;
 
 namespace ClipNest.Platform.Shell;
@@ -30,7 +31,12 @@ public static unsafe class ShellLauncher
         }
     }
 
-    public static void Reveal(string path) => Open("explorer.exe", $"/select,\"{path}\"");
+    /// <summary>Quoted so a drive root like <c>C:\</c> (trailing backslash) cannot swallow the closing quote.</summary>
+    public static string RevealArguments(string path) => "/select," + CommandLine.Quote(path);
+
+    public static string TerminalArguments(string folder) => "-d " + CommandLine.Quote(folder);
+
+    public static void Reveal(string path) => Open("explorer.exe", RevealArguments(path));
 
     public static void OpenPackagedApp(string aumid) => Open("explorer.exe", "shell:AppsFolder\\" + aumid);
 
@@ -38,7 +44,7 @@ public static unsafe class ShellLauncher
     public static void TerminalHere(string folder)
     {
         var wt = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "wt.exe");
-        if (File.Exists(wt)) Open(wt, $"-d \"{folder}\"");
+        if (File.Exists(wt)) Open(wt, TerminalArguments(folder));
         else Open("cmd.exe", null, folder);
     }
 

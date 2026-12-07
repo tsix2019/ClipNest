@@ -111,4 +111,16 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(back.IsLauncherSourceOn("ai"));
         Assert.Equal("Ctrl+G", back.DialogJumpHotkey);
     }
+
+    [Fact]
+    public void Blank_and_null_entries_are_dropped_from_launcher_lists()
+    {
+        File.WriteAllText(_path, """
+            {"FileIndexFolders":[null,"","  ","C:\\Work"],"FileIndexExcludes":["node_modules",null," "],"LauncherDisabledSources":[null,"files",""]}
+            """);
+        var s = new SettingsStore(_path).Load();
+        Assert.Equal(["C:\\Work"], s.FileIndexFolders);
+        Assert.Equal(["node_modules"], s.FileIndexExcludes);
+        Assert.Equal(["files"], s.LauncherDisabledSources);
+    }
 }

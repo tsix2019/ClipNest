@@ -10,7 +10,9 @@ internal sealed class FileSource(AppHost host) : ILauncherSource, IDisposable
     private static readonly TimeSpan EverythingTimeout = TimeSpan.FromMilliseconds(80);
     private static readonly TimeSpan EverythingBackoff = TimeSpan.FromSeconds(3);
     private EverythingClient? _everything;
+    private const int EverythingFetch = 200; // name-sorted: fetch plenty so ranking, not the sort order, picks the best match
     private long _skipEverythingUntil; // Environment.TickCount64
+    private int _everythingTimeouts; // consecutive slow replies
 
     public string Id => "files";
 
@@ -46,9 +48,19 @@ internal sealed class FileSource(AppHost host) : ILauncherSource, IDisposable
         if (host.Settings.UseEverything && Environment.TickCount64 >= _skipEverythingUntil)
         {
             _everything ??= new EverythingClient(host.Messages);
-            var results = await _everything.SearchAsync(EverythingClient.BuildSearch(terms, query.Kind, query.Since), max, EverythingTimeout, ct);
+            var results = await _everything.SearchAsync(EverythingClient.BuildSearch(terms, query.Kind, query.Since), EverythingFetch, EverythingTimeout, ct);
             EverythingRunning = results is not null;
-            if (results is null) _skipEverythingUntil = Environment.TickCount64 + (long)EverythingBackoff.TotalMilliseconds; // timed out or not running: use the own index for a while
+            if (results is not null) _everythingTimeouts = 0;
+            else if (EverythingClient.IsEverythingRunning)
+            {
+                // Running but slow: one slow reply is fine, two in a row send us to the own index for a moment.
+                if (++_everythingTimeouts >= 2)
+                {
+                    _skipEverythingUntil = Environment.TickCount64 + (long)EverythingBackoff.TotalMilliseconds;
+                    _everythingTimeouts = 0;
+                }
+            }
+            else _everythingTimeouts = 0; // not running: the own index answers right away, no backoff needed
             found = results?.Select(r => (r.Path, r.IsDirectory)).ToList();
         }
         if (found is null)

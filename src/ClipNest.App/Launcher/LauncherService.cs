@@ -16,6 +16,8 @@ internal sealed class LauncherService : IDisposable
     private readonly ConditionalWeakTable<LauncherItem, ILauncherSource> _owners = new();
     private readonly ShellIcons _icons;
     private UsageRanker? _usage;
+    private readonly object _usageLock = new();
+    private Task _usageWrites = Task.CompletedTask; // usage writes run strictly in order
 
     public LauncherService(AppHost host)
     {
@@ -35,12 +37,32 @@ internal sealed class LauncherService : IDisposable
     /// <summary>The Open/Save dialog the launcher was opened over (0 = none). Set by the window.</summary>
     public nint DialogTarget { get; set; }
 
-    public UsageRanker Usage => _usage ??= new UsageRanker(_host.Repository.LoadUsage());
+    public UsageRanker Usage
+    {
+        get
+        {
+            lock (_usageLock) return _usage ??= new UsageRanker(_host.Repository.LoadUsage());
+        }
+    }
 
     public LauncherQuery Parse(string text) => LauncherQuery.Parse(text, DateTimeOffset.Now, _host.Settings.WebSearches);
 
     /// <summary>Starts the app scan in the background (called once after startup).</summary>
-    public void Warm() => Apps.Refresh();
+    public void Warm()
+    {
+        Apps.Refresh();
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                _ = Usage; // the first search must not load the usage table on the UI thread
+            }
+            catch (Exception e)
+            {
+                Log.Warn("Launcher usage warm-up: " + e.Message);
+            }
+        });
+    }
 
     /// <summary>Calls <paramref name="onUpdate"/> (on the calling thread) each time a source finishes.</summary>
     public async Task SearchAsync(LauncherQuery query, int limit, Action<IReadOnlyList<LauncherItem>> onUpdate, CancellationToken ct)
@@ -118,7 +140,7 @@ internal sealed class LauncherService : IDisposable
         if (item.Kind is not (LauncherItemKind.Calculator or LauncherItemKind.Web or LauncherItemKind.Ai))
         {
             var changed = Usage.Record(item.Key, queryText, now); // decayed counts, persisted as computed
-            _ = Task.Run(() => _host.Repository.SaveUsage(changed));
+            QueueUsageWrite(() => _host.Repository.SaveUsage(changed));
         }
         try
         {
@@ -134,7 +156,25 @@ internal sealed class LauncherService : IDisposable
     public void ClearUsage()
     {
         Usage.Clear();
-        _host.Repository.ClearUsage();
+        QueueUsageWrite(() => _host.Repository.ClearUsage());
+    }
+
+    private void QueueUsageWrite(Action write)
+    {
+        lock (_usageLock)
+        {
+            _usageWrites = _usageWrites.ContinueWith(_ =>
+            {
+                try
+                {
+                    write();
+                }
+                catch (Exception e)
+                {
+                    Log.Warn("Launcher usage write: " + e.Message);
+                }
+            }, TaskScheduler.Default);
+        }
     }
 
     public void Dispose()

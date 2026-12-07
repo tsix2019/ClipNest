@@ -24,6 +24,8 @@ public sealed class WebSearchEngine
 }
 
 /// <summary>A user-defined launcher command: runs <see cref="Program"/> with expanded <see cref="Arguments"/>.</summary>
+public enum LaunchRefusal { None, UnsafeText, ProgramNotFound, TooLongOrNul }
+
 public sealed class CustomCommand
 {
     public string Name { get; set; } = "";
@@ -58,17 +60,41 @@ public sealed class CustomCommand
     /// (cmd.exe, batch files, scripts and anything unresolvable re-parse their command line).
     /// </summary>
     /// <param name="resolveProgram">Resolves the program the way ShellExecute would (full path, or null when not found).</param>
-    public bool TryBuildLaunch(string query, string clipboard, Func<string, string?>? resolveProgram, out string target, out string? arguments)
+    public bool TryBuildLaunch(string query, string clipboard, Func<string, string?>? resolveProgram, out string target, out string? arguments) =>
+        TryBuildLaunch(query, clipboard, resolveProgram, out target, out arguments, out _);
+
+    /// <param name="refusal">Why nothing can be run when this returns false.</param>
+    public bool TryBuildLaunch(string query, string clipboard, Func<string, string?>? resolveProgram, out string target, out string? arguments, out LaunchRefusal refusal)
     {
         target = Program;
         arguments = null;
+        refusal = LaunchRefusal.None;
         if (IsUrlTarget)
         {
             target = Substitute(Program.Trim() + Arguments, Uri.EscapeDataString(query), Uri.EscapeDataString(clipboard));
-            return target.Length <= MaxCommandLength;
+            if (target.Length <= MaxCommandLength) return true;
+            refusal = LaunchRefusal.TooLongOrNul;
+            return false;
         }
-        if (query.Contains('\0') || clipboard.Contains('\0')) return false; // would cut the command line short
-        if ((HasCmdMeta(query) || HasCmdMeta(clipboard)) && !IsPlainExecutable(resolveProgram)) return false;
+        if (query.Contains('\0') || clipboard.Contains('\0')) // would cut the command line short
+        {
+            refusal = LaunchRefusal.TooLongOrNul;
+            return false;
+        }
+        if (HasCmdMeta(query) || HasCmdMeta(clipboard))
+        {
+            var resolved = resolveProgram?.Invoke(Program.Trim().Trim('"'));
+            if (string.IsNullOrEmpty(resolved))
+            {
+                refusal = LaunchRefusal.ProgramNotFound;
+                return false;
+            }
+            if (!IsPlainExecutable(resolveProgram))
+            {
+                refusal = LaunchRefusal.UnsafeText;
+                return false;
+            }
+        }
         var parts = new List<string>();
         foreach (var (token, quoted) in CommandLine.SplitTokens(Arguments))
         {
@@ -77,7 +103,9 @@ public sealed class CustomCommand
             parts.Add(CommandLine.Quote(Substitute(token, query, clipboard)));
         }
         arguments = string.Join(' ', parts);
-        return Program.Length + arguments.Length <= MaxCommandLength;
+        if (Program.Length + arguments.Length <= MaxCommandLength) return true;
+        refusal = LaunchRefusal.TooLongOrNul;
+        return false;
     }
 
     private bool IsPlainExecutable(Func<string, string?>? resolveProgram)

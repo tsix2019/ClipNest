@@ -18,7 +18,7 @@ public sealed class EverythingClient : IDisposable
     private const uint ItemFolder = 0x1;
 
     private readonly MessageWindow _window;
-    private readonly ConcurrentDictionary<uint, TaskCompletionSource<IReadOnlyList<EverythingResult>>> _pending = new();
+    private readonly ConcurrentDictionary<uint, (nint Target, TaskCompletionSource<IReadOnlyList<EverythingResult>> Tcs)> _pending = new();
     private int _nextId = 0x434E0000; // reply ids; any value that is not a real dwData Everything would send
 
     public EverythingClient(MessageWindow window)
@@ -66,7 +66,7 @@ public sealed class EverythingClient : IDisposable
 
         var id = (uint)Interlocked.Increment(ref _nextId);
         var tcs = new TaskCompletionSource<IReadOnlyList<EverythingResult>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _pending[id] = tcs;
+        _pending[id] = (target, tcs);
         try
         {
             var text = Encoding.Unicode.GetBytes(search + "\0");
@@ -118,7 +118,9 @@ public sealed class EverythingClient : IDisposable
         result = 0;
         if (msg != ShellNative.WM_COPYDATA || lParam == 0) return false;
         var cds = (ShellNative.COPYDATASTRUCT*)lParam;
-        if (!_pending.TryGetValue((uint)cds->dwData, out var tcs)) return false;
+        if (!_pending.TryGetValue((uint)cds->dwData, out var entry)) return false;
+        if (!IsFromTarget(wParam, entry.Target)) return false; // only the Everything we asked may answer
+        var tcs = entry.Tcs;
         try
         {
             tcs.TrySetResult(ParseList((byte*)cds->lpData, (int)cds->cbData));
@@ -129,6 +131,30 @@ public sealed class EverythingClient : IDisposable
         }
         result = 1;
         return true;
+    }
+
+    /// <summary>The reply's sender is the window we queried, or another window of the same process.</summary>
+    internal static bool IsFromTarget(nint sender, nint target)
+    {
+        if (sender == 0 || target == 0) return false;
+        if (sender == target) return true;
+        User32.GetWindowThreadProcessId(sender, out var senderPid);
+        User32.GetWindowThreadProcessId(target, out var targetPid);
+        return senderPid != 0 && senderPid == targetPid;
+    }
+
+    /// <summary>A FILETIME as a date; null when it is unset or outside the range DateTimeOffset can hold.</summary>
+    internal static DateTimeOffset? TryFileTime(long ft)
+    {
+        if (ft <= 0 || ft == -1) return null;
+        try
+        {
+            return DateTimeOffset.FromFileTime(ft).ToUniversalTime();
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return null; // one bad date must not drop the whole reply
+        }
     }
 
     /// <summary>Parses an EVERYTHING_IPC_LIST2 reply. Anything that points outside <paramref name="length"/> is skipped, never read.</summary>
@@ -159,7 +185,7 @@ public sealed class EverythingClient : IDisposable
             {
                 if (pos + 8 > length) break;
                 var ft = *(long*)(data + pos);
-                if (ft > 0 && ft != -1) modified = DateTimeOffset.FromFileTime(ft).ToUniversalTime();
+                modified = TryFileTime(ft);
             }
             if (path is not null) list.Add(new EverythingResult(path, (flags & ItemFolder) != 0, modified));
         }
@@ -169,6 +195,6 @@ public sealed class EverythingClient : IDisposable
     public void Dispose()
     {
         _window.RemoveHandler(OnMessage);
-        foreach (var tcs in _pending.Values) tcs.TrySetCanceled();
+        foreach (var entry in _pending.Values) entry.Tcs.TrySetCanceled();
     }
 }

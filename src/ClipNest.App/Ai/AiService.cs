@@ -32,11 +32,12 @@ internal sealed class AiService : IDisposable
 
     public bool Vision => _host.Settings.AiVision;
 
-    /// <summary>Asks once whether screenshots may go to the configured service.</summary>
-    public bool EnsureConsent(nint owner)
+    /// <summary>Asks once whether data may go to the configured service (<paramref name="forQuestions"/>: the launcher's typed questions, not screenshots).</summary>
+    public bool EnsureConsent(nint owner, bool forQuestions = false)
     {
         if (_host.Settings.AiConsent) return true;
-        if (!NativeDialogs.Confirm(owner, Loc.Format("Ai_ConsentBody", Endpoint.Host), Loc.Get("Ai_ConsentTitle"))) return false;
+        var (body, title) = forQuestions ? ("Ai_ConsentQuestionBody", "Ai_ConsentQuestionTitle") : ("Ai_ConsentBody", "Ai_ConsentTitle");
+        if (!NativeDialogs.Confirm(owner, Loc.Format(body, Endpoint.Host), Loc.Get(title))) return false;
         _host.Settings.AiConsent = true;
         _host.SaveSettings();
         return true;

@@ -24,6 +24,7 @@ internal sealed class DialogJumpService : IDisposable
     private int _generation;
     private int _picks;
     private long _suppressAutoUntil;
+    private readonly HashSet<nint> _autoJumped = []; // dialogs already auto-jumped: coming back to one must not undo the user's navigation
 
     public DialogJumpService(AppHost host)
     {
@@ -37,6 +38,9 @@ internal sealed class DialogJumpService : IDisposable
     public nint CurrentDialog => _dialog;
 
     private DialogJumpBar Bar => _bar ??= new DialogJumpBar(_host, JumpAsync);
+
+    /// <summary>Creates the (hidden) bar window ahead of time so the first dialog does not pay for it.</summary>
+    public void Prewarm() => _ = Bar;
 
     public void OnForegroundChanged(nint hwnd)
     {
@@ -97,12 +101,19 @@ internal sealed class DialogJumpService : IDisposable
             RegisterHotkey();
             Bar.Show(dialog, candidates, 0);
             _follow.Start();
-            if (_host.Settings.DialogJumpAuto && !AutoJumpSuppressed) await JumpAsync(candidates[0]);
+            if (_host.Settings.DialogJumpAuto && !AutoJumpSuppressed && TryMarkAutoJumped(dialog)) await JumpAsync(candidates[0]);
         }
         catch (Exception e)
         {
             Log.Error("Dialog jump attach", e);
         }
+    }
+
+    /// <summary>True the first time this dialog is seen; also forgets windows that no longer exist.</summary>
+    internal bool TryMarkAutoJumped(nint dialog)
+    {
+        _autoJumped.RemoveWhere(h => !ForegroundInfo.Exists(h));
+        return _autoJumped.Add(dialog);
     }
 
     /// <summary>True while a launcher pick is in flight (and shortly after): the pick must not be overridden by an auto-jump.</summary>

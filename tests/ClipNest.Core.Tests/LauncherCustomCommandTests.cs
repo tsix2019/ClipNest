@@ -140,4 +140,22 @@ public class LauncherCustomCommandTests
         var url = new CustomCommand { Program = "https://example.com/", Arguments = "{query}" };
         Assert.False(url.TryBuildLaunch(new string('a', CustomCommand.MaxCommandLength), "", Resolve, out _, out _));
     }
+
+    [Fact]
+    public void Refusals_say_why()
+    {
+        var shell = new CustomCommand { Program = "run", Arguments = "{query}" }; // a batch file
+        Assert.False(shell.TryBuildLaunch("a & b", "", Resolve, out _, out _, out var reason));
+        Assert.Equal(LaunchRefusal.UnsafeText, reason);
+
+        var ghost = new CustomCommand { Program = "ghost", Arguments = "{query}" };
+        Assert.False(ghost.TryBuildLaunch("a & b", "", Resolve, out _, out _, out reason));
+        Assert.Equal(LaunchRefusal.ProgramNotFound, reason);
+
+        var tool = new CustomCommand { Program = "tool", Arguments = "{query}" };
+        Assert.False(tool.TryBuildLaunch("a\0b", "", Resolve, out _, out _, out reason));
+        Assert.Equal(LaunchRefusal.TooLongOrNul, reason);
+        Assert.True(tool.TryBuildLaunch("fine", "", Resolve, out _, out _, out reason));
+        Assert.Equal(LaunchRefusal.None, reason);
+    }
 }

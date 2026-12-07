@@ -370,5 +370,10 @@
   "Capture_Record": "录制 GIF",
   "Record_Status": "录制中 {0} · Enter 停止 · Esc 取消",
   "Record_Stop": "停止",
-  "Record_Saved": "GIF 已保存并复制"
+  "Record_Saved": "GIF 已保存并复制",
+  "Jump_Title": "跳转到",
+  "Jump_Hint": "按 {0} 跳到第一个文件夹",
+  "Jump_Blocked": "无法控制以管理员身份运行的程序的对话框",
+  "Jump_Failed": "没能跳到这个文件夹",
+  "Jump_NoNameBox": "这个对话框没有文件名输入框"
 }

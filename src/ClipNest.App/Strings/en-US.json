@@ -370,5 +370,10 @@
   "Capture_Record": "Record GIF",
   "Record_Status": "Recording {0} · Enter stop · Esc cancel",
   "Record_Stop": "Stop",
-  "Record_Saved": "GIF saved and copied"
+  "Record_Saved": "GIF saved and copied",
+  "Jump_Title": "Jump to",
+  "Jump_Hint": "{0} jumps to the first folder",
+  "Jump_Blocked": "Can't control a dialog of an app running as administrator",
+  "Jump_Failed": "Couldn't jump to that folder",
+  "Jump_NoNameBox": "This dialog has no file name box"
 }

@@ -20,6 +20,8 @@ public sealed class AppHost : IDisposable
     public const int CaptureHotkeyId = 3;
     public const int PinHotkeyId = 4;
     public const int PinClickThroughHotkeyId = 5;
+    public const int LauncherHotkeyId = 6;
+    public const int DialogJumpHotkeyId = 7;
 
     private static readonly AppInfoView UnknownApp = new("", ColorMath.NeutralHeader, null);
 
@@ -84,6 +86,8 @@ public sealed class AppHost : IDisposable
     internal Ai.AiService Ai { get; private set; } = null!;
     internal Capture.ScrollCaptureService Scroll { get; private set; } = null!;
     internal Capture.GifRecorder Recorder { get; private set; } = null!;
+    internal Platform.Shell.StaThread Shell { get; private set; } = null!;
+    internal Launcher.DialogJumpService DialogJump { get; private set; } = null!;
 
     public bool IsPaused => Monitor.Paused;
     public DateTimeOffset? PausedUntil { get; private set; }
@@ -149,6 +153,9 @@ public sealed class AppHost : IDisposable
         Ai = new Ai.AiService(this);
         Scroll = new Capture.ScrollCaptureService(this);
         Recorder = new Capture.GifRecorder(this);
+        Shell = new Platform.Shell.StaThread("Shell");
+        DialogJump = new Launcher.DialogJumpService(this);
+        Injector.ForegroundChanged += DialogJump.OnForegroundChanged;
 
         var failed = RegisterHotkeys();
         ApplyWinV();
@@ -322,6 +329,7 @@ public sealed class AppHost : IDisposable
         else if (id == CaptureHotkeyId) StartCapture();
         else if (id == PinHotkeyId) Pins.PinClipboard();
         else if (id == PinClickThroughHotkeyId) Pins.ToggleClickThrough();
+        else if (id == DialogJumpHotkeyId) DialogJump.OnHotkey();
         else if (id is global::ClipNest.App.Capture.ScrollCaptureService.DoneHotkeyId or global::ClipNest.App.Capture.ScrollCaptureService.CancelHotkeyId) Scroll.OnHotkey(id);
         else if (id is global::ClipNest.App.Capture.GifRecorder.StopHotkeyId or global::ClipNest.App.Capture.GifRecorder.CancelHotkeyId) Recorder.OnHotkey(id);
     }
@@ -895,6 +903,8 @@ public sealed class AppHost : IDisposable
 
     public void Dispose()
     {
+        DialogJump?.Dispose();
+        Shell?.Dispose();
         Stack?.Dispose();
         Scroll?.Cancel();
         Recorder?.Cancel();

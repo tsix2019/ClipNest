@@ -6,7 +6,7 @@ using ClipNest.Core.Capture;
 namespace ClipNest.Core.Ai;
 
 /// <summary>A paragraph of OCR lines that is translated as one piece.</summary>
-public sealed record TextBlock(IReadOnlyList<OcrLine> Lines)
+public sealed record OcrParagraph(IReadOnlyList<OcrLine> Lines)
 {
     public RectI Box => Lines.Aggregate(default(RectI), (r, l) => r.Union(l.Box));
 
@@ -34,7 +34,7 @@ public static partial class Translation
     /// Groups lines into paragraphs: a line joins the previous one when it starts close below it (gap under one line
     /// height), they overlap horizontally, and their heights are similar (same font size).
     /// </summary>
-    public static List<TextBlock> Group(IReadOnlyList<OcrLine> lines)
+    public static List<OcrParagraph> Group(IReadOnlyList<OcrLine> lines)
     {
         var blocks = new List<List<OcrLine>>();
         foreach (var line in lines.OrderBy(l => l.Box.Y).ThenBy(l => l.Box.X))
@@ -57,7 +57,7 @@ public static partial class Translation
             if (target is null) blocks.Add([line]);
             else target.Add(line);
         }
-        return blocks.Select(b => new TextBlock(b)).ToList();
+        return blocks.Select(b => new OcrParagraph(b)).ToList();
     }
 
     /// <summary>"auto" picks English for mostly-CJK text and Simplified Chinese otherwise.</summary>

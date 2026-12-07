@@ -10,7 +10,7 @@ public static class TranslationRenderer
 {
     /// <param name="blocks">Paragraphs (OCR lines in image pixels).</param>
     /// <param name="translations">One translation per paragraph.</param>
-    public static PinImage Render(PinImage image, IReadOnlyList<TextBlock> blocks, IReadOnlyList<string> translations)
+    public static PinImage Render(PinImage image, IReadOnlyList<OcrParagraph> blocks, IReadOnlyList<string> translations)
     {
         using var surface = new DibSurface(image.Width, image.Height);
         surface.CopyFrom(image.Bgra, image.Width, new RectI(0, 0, image.Width, image.Height), default);

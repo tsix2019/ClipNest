@@ -112,7 +112,7 @@ public class TranslationRendererTests
             px[i] = px[i + 1] = px[i + 2] = 20;
         }
         var line = new OcrLine([new OcrWord("Hello", new RectI(20, 20, 180, 20))]);
-        var result = TranslationRenderer.Render(new PinImage(px, w, h), [new TextBlock([line])], ["你好"]);
+        var result = TranslationRenderer.Render(new PinImage(px, w, h), [new OcrParagraph([line])], ["你好"]);
         Assert.Equal(w * h * 4, result.Bgra.Length);
         // Somewhere far right inside the old bar the dark pixels are gone (covered by the background, no glyph there).
         var j = (30 * w + 190) * 4;

@@ -74,7 +74,7 @@ public class TranslationTests
 
     [Fact]
     public void Cjk_lines_join_without_spaces() =>
-        Assert.Equal("剪贴板历史很好用", new TextBlock([Line(0, 0, 14, "剪贴板历史"), Line(0, 16, 14, "很好用")]).Text);
+        Assert.Equal("剪贴板历史很好用", new OcrParagraph([Line(0, 0, 14, "剪贴板历史"), Line(0, 16, 14, "很好用")]).Text);
 
     [Theory]
     [InlineData("auto", "Hello world", "Simplified Chinese")]

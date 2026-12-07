@@ -256,6 +256,9 @@ public sealed class AppHost : IDisposable
     /// </summary>
     public void SyncStartupRegistration()
     {
+        // A copy with its own data folder (portable, test build) must not take over the installed copy's
+        // sign-in entry: both use the same Run value and task name.
+        if (!CanRunAsAdmin) return;
         var runAsAdmin = Settings.RunAsAdmin && CanRunAsAdmin;
         var atSignIn = Settings.LaunchAtStartup;
         var exe = ExePath;

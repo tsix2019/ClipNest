@@ -158,6 +158,7 @@ public sealed partial class PanelWindow : Window
         // anything but ShowPanel: another program (or the shell) calling ShowWindow on the hidden panel
         // left a blank, topmost, borderless window that Esc and clicking away could not close.
         PositionOnCursorMonitor();
+        ParkOffscreen();
         AppWindow.Changed += OnAppWindowChanged;
     }
 
@@ -278,7 +279,20 @@ public sealed partial class PanelWindow : Window
         _clockTimer.Stop();
         ViewModel.SetBadgesVisible(false);
         AppWindow.Hide();
+        ParkOffscreen();
         _unloadTimer.Start();
+    }
+
+    /// <summary>
+    /// Moves the hidden panel outside every screen. DWM sometimes keeps drawing a hidden WinUI window as a blank
+    /// white topmost rectangle (seen right after start, before the panel was ever opened); off-screen it can't show.
+    /// ShowPanel positions it again before showing.
+    /// </summary>
+    private void ParkOffscreen()
+    {
+        var virt = Platform.Capture.ScreenGrabber.VirtualBounds();
+        var size = AppWindow.Size;
+        AppWindow.Move(new Windows.Graphics.PointInt32(virt.X - size.Width - 400, virt.Y - size.Height - 400));
     }
 
     /// <summary>

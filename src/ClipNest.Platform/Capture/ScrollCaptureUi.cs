@@ -9,7 +9,7 @@ namespace ClipNest.Platform.Capture;
 public static unsafe class ScrollInput
 {
     /// <summary>The region as it is on screen right now (BGRA).</summary>
-    public static byte[]? GrabRegion(RectI screenRect)
+    public static byte[]? GrabRegion(RectI screenRect, bool withCursor = false)
     {
         var screen = GetDC(0);
         if (screen == 0) return null;
@@ -18,6 +18,7 @@ public static unsafe class ScrollInput
             using var surface = new DibSurface(screenRect.Width, screenRect.Height);
             if (!Gdi32.BitBlt(surface.Hdc, 0, 0, screenRect.Width, screenRect.Height, screen, screenRect.X, screenRect.Y, Gdi32.SRCCOPY))
                 return null;
+            if (withCursor) ScreenGrabber.DrawCursor(surface.Hdc, screenRect);
             surface.MakeOpaque();
             return surface.ToArray();
         }

@@ -167,6 +167,19 @@ internal static class DevTools
         var scrollPins = host.Pins.Count;
         host.Pins.CloseAll();
         if (scrollPins != 1) return $"scrolling screenshot made {scrollPins} pins, expected 1";
+
+        // GIF recording: one second of a small region, then check the file decodes as an animation.
+        host.Recorder.Start(new Core.Capture.RectI(region.X + 40, region.Y + 40, 320, 200));
+        await Task.Delay(1500);
+        var gif = await host.Recorder.StopAsync();
+        if (gif is null || !File.Exists(gif)) return "GIF recording produced no file";
+        using (var gifStream = await Windows.Storage.Streams.FileRandomAccessStream.OpenAsync(gif, Windows.Storage.FileAccessMode.Read))
+        {
+            var decoder = await BitmapDecoder.CreateAsync(gifStream);
+            Platform.Log.Info($"GIF smoke: {decoder.FrameCount} frames, {new FileInfo(gif).Length / 1024} KB");
+            if (decoder.FrameCount < 1) return "GIF has no frames";
+        }
+        File.Copy(gif, Path.Combine(outDir, "recording.gif"), overwrite: true);
         if (image.Width != 640 || image.Height != 400) return $"capture export is {image.Width}×{image.Height}, expected 640×400";
         if (shapes != 5) return $"capture session has {shapes} shapes, expected 5";
         return null;

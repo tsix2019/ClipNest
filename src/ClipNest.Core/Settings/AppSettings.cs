@@ -43,6 +43,12 @@ public sealed class AppSettings
     /// <summary>Show the pixel magnifier while selecting.</summary>
     public bool ShowMagnifier { get; set; } = true;
 
+    /// <summary>Pins the clipboard to the screen (or brings back the last closed pin).</summary>
+    public string PinHotkey { get; set; } = "F3";
+
+    /// <summary>Turns click-through on or off for all pins (empty = no hotkey).</summary>
+    public string PinClickThroughHotkey { get; set; } = "";
+
     /// <summary>Executable paths (case-insensitive) whose copies are never recorded.</summary>
     public List<string> IgnoredApps { get; set; } = [];
 

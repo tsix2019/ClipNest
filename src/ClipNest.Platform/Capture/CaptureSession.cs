@@ -35,6 +35,12 @@ public sealed record CaptureOptions
 
     public bool PinEnabled { get; init; }
 
+    /// <summary>OCR with word positions (auto-redact); null hides the button.</summary>
+    public Func<byte[], int, int, Task<IReadOnlyList<OcrLine>>>? Recognize { get; init; }
+
+    /// <summary>Credential check for auto-redact (keys, tokens).</summary>
+    public Func<string, bool>? LooksSecret { get; init; }
+
     /// <summary>Localized text by key.</summary>
     public Func<string, string> Text { get; init; } = key => key;
 }
@@ -96,6 +102,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
     private RectI _lastToolbar;
     private RectI _lastEffectArea;
     private bool _closed;
+    private bool _redacting;
 
     public CaptureSession(Frame frame, WindowDetector? windows, IReadOnlyList<MonitorInfo> monitors, ICaptureOutput output,
         CaptureOptions options, RegionHistory history)
@@ -340,10 +347,19 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
             var sizeIndex = styleKind is { } k ? _sizeIndex.GetValueOrDefault(k, 1) : 1;
             if (_selected is not null) sizeIndex = Array.IndexOf(OverlayToolbar.SizesFor(_selected.Kind), _selected.Kind is ShapeKind.Text or ShapeKind.Step ? _selected.Style.FontSize : _selected.Style.Width);
             var color = _selected?.Style.Color ?? _color;
-            _toolbar.Draw(p, _tool, Document.CanUndo, Document.CanRedo, _options.PinEnabled, _hoverItem, styleKind, sizeIndex, color, _options.Text);
+            _toolbar.Draw(p, _tool, IsEnabled, _hoverItem, styleKind, sizeIndex, color, _options.Text);
         }
         DrawMagnifier(p, hdc);
     }
+
+    private bool IsEnabled(ToolbarCommand command) => command switch
+    {
+        ToolbarCommand.Undo => Document.CanUndo,
+        ToolbarCommand.Redo => Document.CanRedo,
+        ToolbarCommand.Pin => _options.PinEnabled,
+        ToolbarCommand.Redact => _options.Recognize is not null && !_redacting,
+        _ => true,
+    };
 
     private void DrawHandles(Painter p)
     {
@@ -897,6 +913,9 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
             case ToolbarCommand.Pin:
                 if (_options.PinEnabled) Finish(CaptureAction.Pin);
                 return;
+            case ToolbarCommand.Redact:
+                _ = RedactAsync();
+                return;
             case ToolbarCommand.Save:
                 Finish(CaptureAction.Save);
                 return;
@@ -933,6 +952,47 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
             MeasureText(_textDraft);
         }
         Refresh();
+    }
+
+    /// <summary>
+    /// Finds emails, phone numbers, ID / card numbers and credentials in the selection (OCR) and covers them with
+    /// mosaic, as one undo step.
+    /// </summary>
+    public async Task<int> RedactAsync()
+    {
+        if (_options.Recognize is not { } recognize || _redacting || _effected is null || _sel.IsEmpty) return 0;
+        _redacting = true;
+        Refresh();
+        try
+        {
+            var sel = _sel.Intersect(_client);
+            var pixels = PixelEffects.Crop(_effected.Pixels, _frame.Width, sel);
+            var lines = await recognize(pixels, sel.Width, sel.Height);
+            if (_closed) return 0;
+            var boxes = OcrText.FindSensitive(lines, _options.LooksSecret);
+            var block = OverlayToolbar.SizesFor(ShapeKind.Mosaic)[_sizeIndex.GetValueOrDefault(ShapeKind.Mosaic, 1)];
+            Document.AddRange(boxes.Select(b =>
+            {
+                var r = b.Offset(sel.X, sel.Y).Inflate(2);
+                return new Shape
+                {
+                    Kind = ShapeKind.Mosaic,
+                    Points = [new PointI(r.X, r.Y), new PointI(r.Right - 1, r.Bottom - 1)],
+                    Style = new ShapeStyle(0, Math.Max(6, Math.Min(block, r.Height / 2)), 0),
+                };
+            }));
+            return boxes.Count;
+        }
+        catch (Exception e)
+        {
+            Log.Error("Auto-redact", e);
+            return 0;
+        }
+        finally
+        {
+            _redacting = false;
+            Refresh();
+        }
     }
 
     // ---------- text ----------

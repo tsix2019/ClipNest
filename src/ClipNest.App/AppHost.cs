@@ -18,6 +18,8 @@ public sealed class AppHost : IDisposable
     public const int PanelHotkeyId = 1;
     public const int StackHotkeyId = 2;
     public const int CaptureHotkeyId = 3;
+    public const int PinHotkeyId = 4;
+    public const int PinClickThroughHotkeyId = 5;
 
     private static readonly AppInfoView UnknownApp = new("", ColorMath.NeutralHeader, null);
 
@@ -78,6 +80,7 @@ public sealed class AppHost : IDisposable
     public Enricher Enricher { get; private set; } = null!;
     public PasteStack Stack { get; private set; } = null!;
     internal Capture.CaptureService Capture { get; private set; } = null!;
+    internal Capture.PinManager Pins { get; private set; } = null!;
 
     public bool IsPaused => Monitor.Paused;
     public DateTimeOffset? PausedUntil { get; private set; }
@@ -139,6 +142,7 @@ public sealed class AppHost : IDisposable
         Enricher = new Enricher(this);
         Stack = new PasteStack(this);
         Capture = new Capture.CaptureService(this);
+        Pins = new Capture.PinManager(this);
 
         var failed = RegisterHotkeys();
         ApplyWinV();
@@ -208,14 +212,9 @@ public sealed class AppHost : IDisposable
             failed.Add(Settings.PanelHotkey);
         if (HotkeyGesture.TryParse(Settings.StackHotkey, out var stack) && !Hotkeys.Register(StackHotkeyId, stack))
             failed.Add(Settings.StackHotkey);
-        if (HotkeyGesture.TryParse(Settings.CaptureHotkey, out var capture))
-        {
-            if (!Hotkeys.Register(CaptureHotkeyId, capture)) failed.Add(Settings.CaptureHotkey);
-        }
-        else
-        {
-            Hotkeys.Unregister(CaptureHotkeyId);
-        }
+        RegisterOptional(CaptureHotkeyId, Settings.CaptureHotkey, failed);
+        RegisterOptional(PinHotkeyId, Settings.PinHotkey, failed);
+        RegisterOptional(PinClickThroughHotkeyId, Settings.PinClickThroughHotkey, failed);
         return failed;
     }
 
@@ -264,6 +263,8 @@ public sealed class AppHost : IDisposable
         if (id == PanelHotkeyId) TogglePanel();
         else if (id == StackHotkeyId) Stack.Toggle();
         else if (id == CaptureHotkeyId) StartCapture();
+        else if (id == PinHotkeyId) Pins.PinClipboard();
+        else if (id == PinClickThroughHotkeyId) Pins.ToggleClickThrough();
     }
 
     // ---------- capture ----------
@@ -709,6 +710,13 @@ public sealed class AppHost : IDisposable
         [
             new TrayMenuItem(Loc.Format("Tray_Open", Settings.PanelHotkey), ShowPanel),
             new TrayMenuItem(Loc.Format("Tray_Screenshot", Settings.CaptureHotkey), () => StartCapture(TimeSpan.FromMilliseconds(250))),
+            new TrayMenuItem(Loc.Get("Tray_Pins"), Children:
+            [
+                new TrayMenuItem(Loc.Format("Tray_PinClipboard", Settings.PinHotkey), Pins.PinClipboard),
+                new TrayMenuItem(Loc.Get("Tray_RestorePin"), Pins.RestoreLast, Enabled: Pins.CanRestore),
+                new TrayMenuItem(Loc.Get("Tray_ClickThroughOff"), Pins.ToggleClickThrough, Enabled: Pins.AnyClickThrough),
+                new TrayMenuItem(Loc.Get("Tray_CloseAllPins"), Pins.CloseAll, Enabled: Pins.Count > 0),
+            ]),
             TrayMenuItem.Separator,
             pause,
             new TrayMenuItem(Loc.Get("Tray_IgnoreNext"), IgnoreNextCopy, Checked: _ignoreNext),
@@ -757,6 +765,37 @@ public sealed class AppHost : IDisposable
     }
 
     private DispatcherQueueTimer? _captureDelay;
+    private DispatcherQueueTimer? _trimAfterCapture;
+
+    /// <summary>Gives memory back a few seconds after a screenshot or the last pin closes.</summary>
+    internal void ScheduleTrim()
+    {
+        _trimAfterCapture ??= UI.CreateTimer();
+        var timer = _trimAfterCapture;
+        timer.Stop();
+        timer.Interval = TimeSpan.FromSeconds(3);
+        timer.IsRepeating = false;
+        timer.Tick -= OnTrimAfterCapture;
+        timer.Tick += OnTrimAfterCapture;
+        timer.Start();
+    }
+
+    private void OnTrimAfterCapture(DispatcherQueueTimer sender, object args)
+    {
+        if (Capture.IsOpen || Panel.IsShown || Pins.Count > 0) return;
+        MemoryTrimmer.Trim();
+    }
+
+    /// <summary>Registers a hotkey that may be left empty.</summary>
+    private void RegisterOptional(int id, string text, List<string> failed)
+    {
+        if (!HotkeyGesture.TryParse(text, out var gesture))
+        {
+            Hotkeys.Unregister(id);
+            return;
+        }
+        if (!Hotkeys.Register(id, gesture)) failed.Add(text);
+    }
 
     /// <summary>Pastes arbitrary text (a "Paste as…" result) into the previously active app.</summary>
     public async Task PasteTextAsync(string text)

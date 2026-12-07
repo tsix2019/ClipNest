@@ -75,10 +75,11 @@ public sealed unsafe class DibSurface : IDisposable
         BitBlt(hdc, dest.X, dest.Y, src.Width, src.Height, Hdc, src.X, src.Y, SRCCOPY);
     }
 
-    /// <summary>Scales <paramref name="src"/> into <paramref name="dest"/> without smoothing (sharp pixels for the magnifier).</summary>
-    public void StretchTo(nint hdc, RectI src, RectI dest)
+    /// <summary>Scales <paramref name="src"/> into <paramref name="dest"/>.</summary>
+    /// <param name="smooth">Average pixels when shrinking (pins zoomed out); otherwise keep them sharp.</param>
+    public void StretchTo(nint hdc, RectI src, RectI dest, bool smooth = false)
     {
-        SetStretchBltMode(hdc, COLORONCOLOR);
+        SetStretchBltMode(hdc, smooth ? HALFTONE : COLORONCOLOR);
         StretchBlt(hdc, dest.X, dest.Y, dest.Width, dest.Height, Hdc, src.X, src.Y, src.Width, src.Height, SRCCOPY);
     }
 

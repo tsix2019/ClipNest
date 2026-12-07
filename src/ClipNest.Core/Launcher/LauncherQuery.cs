@@ -70,7 +70,7 @@ public sealed record LauncherQuery(
             if (head.Equals("clip", StringComparison.OrdinalIgnoreCase)) return new(input, rest, LauncherMode.Clipboard);
             foreach (var engine in engines)
             {
-                if (engine.IsValid && head.Equals(engine.Keyword.Trim(), StringComparison.OrdinalIgnoreCase))
+                if (head.Equals(engine.Keyword.Trim(), StringComparison.OrdinalIgnoreCase) && engine.IsValid)
                     return new(input, rest, LauncherMode.Web, Engine: engine);
             }
             if (head.Equals("f", StringComparison.OrdinalIgnoreCase))

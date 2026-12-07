@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using ClipNest.Core.Launcher;
 
 namespace ClipNest.Core.Tests;
@@ -73,4 +75,25 @@ public class LauncherQueryTests
     [InlineData(FileKindFilter.Any, "C:\\x", true, true)]
     public void File_kinds(FileKindFilter kind, string path, bool dir, bool expected) =>
         Assert.Equal(expected, FileKinds.Matches(kind, path, dir));
+
+    [Fact]
+    public void Expanded_text_is_not_expanded_again()
+    {
+        var c = new CustomCommand { Arguments = "{query}" };
+        Assert.Equal("{clipboard}", c.ExpandArguments("{clipboard}", "X"));
+    }
+
+    [Fact]
+    public void IsValid_is_not_serialized()
+    {
+        var e = JsonSerializer.Serialize(WebSearchEngine.Defaults()[0], LauncherJsonTestContext.Default.WebSearchEngine);
+        var c = JsonSerializer.Serialize(new CustomCommand { Name = "n", Program = "p" }, LauncherJsonTestContext.Default.CustomCommand);
+        Assert.DoesNotContain("IsValid", e);
+        Assert.DoesNotContain("IsValid", c);
+        Assert.Contains("Keyword", e);
+    }
 }
+
+[JsonSerializable(typeof(WebSearchEngine))]
+[JsonSerializable(typeof(CustomCommand))]
+internal partial class LauncherJsonTestContext : JsonSerializerContext;

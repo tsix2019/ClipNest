@@ -7,6 +7,7 @@ public sealed class WebSearchEngine
     public string Name { get; set; } = "";
     public string Url { get; set; } = "";
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool IsValid => Keyword.Trim().Length > 0 && !Keyword.Contains(' ') && Url.Contains("{q}", StringComparison.Ordinal)
         && Uri.TryCreate(Url.Replace("{q}", "x", StringComparison.Ordinal), UriKind.Absolute, out var u) && u.Scheme is "http" or "https";
 
@@ -34,8 +35,20 @@ public sealed class CustomCommand
     /// <summary>Optional global hotkey ("" = none).</summary>
     public string Hotkey { get; set; } = "";
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool IsValid => Name.Trim().Length > 0 && Program.Trim().Length > 0;
 
-    public string ExpandArguments(string query, string clipboard) =>
-        Arguments.Replace("{query}", query, StringComparison.Ordinal).Replace("{clipboard}", clipboard, StringComparison.Ordinal);
+    public string ExpandArguments(string query, string clipboard)
+    {
+        // Single pass so substituted text is never expanded again.
+        var sb = new System.Text.StringBuilder(Arguments.Length + query.Length + clipboard.Length);
+        var i = 0;
+        while (i < Arguments.Length)
+        {
+            if (string.CompareOrdinal(Arguments, i, "{query}", 0, 7) == 0) { sb.Append(query); i += 7; }
+            else if (string.CompareOrdinal(Arguments, i, "{clipboard}", 0, 11) == 0) { sb.Append(clipboard); i += 11; }
+            else sb.Append(Arguments[i++]);
+        }
+        return sb.ToString();
+    }
 }

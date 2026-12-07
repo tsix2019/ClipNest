@@ -56,13 +56,20 @@ internal sealed class DialogJumpService : IDisposable
 
     private async Task RecheckAsync(nint hwnd, int generation)
     {
-        for (var i = 0; i < 3; i++)
+        try
         {
-            await Task.Delay(100);
-            if (generation != _generation || ForegroundInfo.Foreground() != hwnd) return; // a newer change took over
-            if (!FileDialogDetector.IsFileDialog(hwnd)) continue;
-            Attach(hwnd);
-            return;
+            for (var i = 0; i < 6; i++)
+            {
+                await Task.Delay(50);
+                if (generation != _generation || ForegroundInfo.Foreground() != hwnd) return; // a newer change took over
+                if (!FileDialogDetector.IsFileDialog(hwnd)) continue;
+                Attach(hwnd);
+                return;
+            }
+        }
+        catch (Exception e)
+        {
+            Log.Error("Dialog jump recheck", e);
         }
     }
 
@@ -78,24 +85,22 @@ internal sealed class DialogJumpService : IDisposable
         Detach();
         _dialog = dialog;
         var generation = ++_generation;
-        RegisterHotkey();
-        IReadOnlyList<string> candidates;
         try
         {
-            candidates = await CollectAsync();
+            var candidates = await CollectAsync();
+            if (generation != _generation) return; // the user moved on meanwhile
+            _candidates = candidates;
+            _next = 0;
+            if (candidates.Count == 0) return;
+            RegisterHotkey();
+            Bar.Show(dialog, candidates, 0);
+            _follow.Start();
+            if (_host.Settings.DialogJumpAuto) await JumpAsync(candidates[0]);
         }
         catch (Exception e)
         {
-            Log.Error("Dialog jump candidates", e);
-            return;
+            Log.Error("Dialog jump attach", e);
         }
-        if (generation != _generation) return; // the user moved on meanwhile
-        _candidates = candidates;
-        _next = 0;
-        if (candidates.Count == 0) return;
-        Bar.Show(dialog, candidates, 0);
-        _follow.Start();
-        if (_host.Settings.DialogJumpAuto) await JumpAsync(candidates[0]);
     }
 
     public async Task<IReadOnlyList<string>> CollectAsync()
@@ -136,20 +141,39 @@ internal sealed class DialogJumpService : IDisposable
     public void OnHotkey()
     {
         if (_dialog == 0 || _candidates.Count == 0) return;
-        var index = _next++ % _candidates.Count;
-        Bar.Show(_dialog, _candidates, index);
-        _ = JumpAsync(_candidates[index]);
+        try
+        {
+            var index = _next++ % _candidates.Count;
+            Bar.Show(_dialog, _candidates, index);
+            _ = JumpAsync(_candidates[index]);
+        }
+        catch (Exception e)
+        {
+            Log.Error("Dialog jump hotkey", e);
+        }
     }
 
-    public Task JumpAsync(string folder) => RunAsync(folder, () => FileDialogNavigator.JumpToAsync(_dialog, folder));
+    public Task JumpAsync(string folder) => RunAsync(folder, d => FileDialogNavigator.JumpToAsync(d, folder));
 
     public Task SelectFileAsync(string file) =>
-        RunAsync(Path.GetDirectoryName(file) ?? file, () => FileDialogNavigator.SelectFileAsync(_dialog, file));
+        RunAsync(Path.GetDirectoryName(file) ?? file, d => FileDialogNavigator.SelectFileAsync(d, file));
 
-    private async Task RunAsync(string folder, Func<Task<DialogJumpOutcome>> go)
+    private async Task RunAsync(string folder, Func<nint, Task<DialogJumpOutcome>> go)
     {
-        if (_dialog == 0) return;
-        var outcome = await Task.Run(go);
+        var dialog = _dialog;
+        var generation = _generation;
+        if (dialog == 0) return;
+        DialogJumpOutcome outcome;
+        try
+        {
+            outcome = await Task.Run(() => go(dialog));
+        }
+        catch (Exception e)
+        {
+            Log.Error("Dialog jump", e);
+            return;
+        }
+        if (generation != _generation) return; // the dialog changed or closed meanwhile
         switch (outcome)
         {
             case DialogJumpOutcome.Jumped:

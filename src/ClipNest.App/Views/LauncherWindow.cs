@@ -51,6 +51,8 @@ public sealed partial class LauncherWindow : Window
     private Filter _filter;
     private bool _showPreview = true;
     private CancellationTokenSource? _previewCts;
+    private CancellationTokenSource? _answerCts;
+    private string? _answer; // the finished AI answer; non-null only while it is on screen
 
     public bool Expanded { get; private set; }
 
@@ -80,7 +82,11 @@ public sealed partial class LauncherWindow : Window
         _debounce.Tick += (_, _) => Fire(SearchAsync(), "Launcher search");
 
         _box.PlaceholderText = Loc.Get("Launcher_Placeholder");
-        _box.TextChanged += (_, _) => _debounce.Start();
+        _box.TextChanged += (_, _) =>
+        {
+            ClearAnswer();
+            _debounce.Start();
+        };
         _box.PreviewKeyDown += OnKey;
         _scroll.Content = _rows;
         _footer.Text = Loc.Get("Launcher_Footer");
@@ -194,6 +200,7 @@ public sealed partial class LauncherWindow : Window
         _shown = false;
         _search?.Cancel();
         _previewCts?.Cancel();
+        ClearAnswer();
         _pendingConfirm = null;
         _confirmTimer.Stop();
         _service.DialogTarget = 0;
@@ -204,6 +211,7 @@ public sealed partial class LauncherWindow : Window
 
     private async Task SearchAsync()
     {
+        ClearAnswer(); // a new query replaces the answer view
         _search?.Cancel();
         var cts = _search = new CancellationTokenSource();
         var query = _service.Parse(EffectiveText());
@@ -252,6 +260,66 @@ public sealed partial class LauncherWindow : Window
         {
             Log.Error(what, e);
         }
+    }
+
+    // ---------- AI answer ----------
+
+    /// <summary>Shows a streamed AI answer in place of the results; Enter copies, Ctrl+Enter pastes, Esc closes.</summary>
+    public void ShowAnswer(IAsyncEnumerable<string> chunks)
+    {
+        ClearAnswer(); // cancels a previous stream
+        var cts = _answerCts = new CancellationTokenSource();
+        CloseMenu();
+        var block = new TextBlock { Text = Loc.Get("Launcher_AiThinking"), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Margin = new Thickness(20, 8, 20, 8) };
+        _rows.Children.Clear();
+        _rows.Children.Add(block);
+        _items = [];
+        _selected = 0;
+        _previewCts?.Cancel();
+        _preview.Child = null;
+        Resize(LauncherService.CompactLimit);
+        Fire(StreamAnswerAsync(chunks, block, cts), "Launcher AI answer");
+    }
+
+    private async Task StreamAnswerAsync(IAsyncEnumerable<string> chunks, TextBlock block, CancellationTokenSource cts)
+    {
+        var text = new System.Text.StringBuilder();
+        try
+        {
+            await foreach (var chunk in chunks.WithCancellation(cts.Token))
+            {
+                if (cts.IsCancellationRequested) return;
+                text.Append(chunk);
+                block.Text = text.ToString();
+            }
+            if (cts.IsCancellationRequested) return;
+            if (text.Length == 0) block.Text = Loc.Get("Ai_ErrorReply");
+            else
+            {
+                _answer = text.ToString();
+                _footer.Text = Loc.Get("Launcher_AiDone");
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+        }
+        catch (Exception e)
+        {
+            Log.Warn($"Launcher AI answer: {e.GetType().Name}: {e.Message}");
+            if (cts.IsCancellationRequested) return;
+            var message = Ai.AiService.Describe(e);
+            block.Text = text.Length > 0 ? text + "\n\n" + message : message;
+        }
+    }
+
+    /// <summary>Stops a running stream and drops the answer; the footer returns to its normal text.</summary>
+    private void ClearAnswer()
+    {
+        _answerCts?.Cancel();
+        _answerCts = null;
+        if (_answer is null) return;
+        _answer = null;
+        _footer.Text = Loc.Get("Launcher_Footer");
     }
 
     // ---------- rendering ----------
@@ -394,6 +462,15 @@ public sealed partial class LauncherWindow : Window
         var shift = Down(VirtualKey.Shift);
         var alt = Down(VirtualKey.Menu);
         var count = _menu?.Count ?? _items.Count;
+
+        if (_answer is { } answer && e.Key == VirtualKey.Enter && !alt)
+        {
+            HideNow();
+            if (ctrl) Fire(_host.PasteTextAsync(answer), "Launcher paste answer");
+            else Fire(Task.Run(() => _host.Writer.Write(new ClipboardPayload { Text = answer }, plainText: true)), "Launcher copy answer");
+            e.Handled = true;
+            return;
+        }
 
         switch (e.Key)
         {

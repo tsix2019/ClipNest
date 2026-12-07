@@ -142,6 +142,12 @@ public sealed partial class SettingsWindow : Window
 
     private void Save() => _host.SaveSettings();
 
+    /// <summary>Switches to the page whose navigation item has this tag.</summary>
+    public void ShowPage(string tag)
+    {
+        if (Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag as string == tag) is { } item) Nav.SelectedItem = item;
+    }
+
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         var tag = (args.SelectedItem as NavigationViewItem)?.Tag as string;
@@ -309,6 +315,7 @@ public sealed partial class SettingsWindow : Window
             _host.Hotkeys.Unregister(AppHost.CaptureHotkeyId);
             _host.Hotkeys.Unregister(AppHost.PinHotkeyId);
             _host.Hotkeys.Unregister(AppHost.PinClickThroughHotkeyId);
+            _host.UnregisterCustomCommandHotkeys();
         }
         else
         {

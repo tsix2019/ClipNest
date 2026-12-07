@@ -23,7 +23,7 @@ internal sealed class LauncherService : IDisposable
         _icons = new ShellIcons(Path.Combine(host.DataDirectory, "icons"), host.Images);
         Apps = new AppSource(host);
         Files = new FileSource(host);
-        Sources = [Apps, new CommandSource(host), new CalculatorSource(host), new ClipSource(host), Files, new WebSearchSource(host)];
+        Sources = [Apps, new CommandSource(host), new CustomCommandSource(host), new CalculatorSource(host), new ClipSource(host), Files, new AiSource(host), new WebSearchSource(host)];
     }
 
     public List<ILauncherSource> Sources { get; }

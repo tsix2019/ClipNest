@@ -51,4 +51,84 @@ public sealed class CustomCommand
         }
         return sb.ToString();
     }
+
+    /// <summary>A web address as the program: inserted text is URL-encoded instead of quoted.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsUrlTarget => Program.TrimStart().StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+        || Program.TrimStart().StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>cmd.exe and batch files re-parse their command line, so quoting alone cannot make text safe there.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsCmdTarget
+    {
+        get
+        {
+            var name = Path.GetFileName(Program.Trim().Trim('"'));
+            return name.Equals("cmd", StringComparison.OrdinalIgnoreCase) || name.Equals("cmd.exe", StringComparison.OrdinalIgnoreCase)
+                || name.EndsWith(".bat", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>
+    /// Expands the arguments for launching: inserted {query}/{clipboard} text can never add arguments or shell syntax.
+    /// Web addresses get the text URL-encoded; otherwise it becomes exactly one argument (quoted per CommandLineToArgvW,
+    /// or escaped in place when the template already put the placeholder inside double quotes).
+    /// Returns false (refuses) for cmd.exe / batch targets when the text holds cmd metacharacters or line breaks.
+    /// </summary>
+    public bool TryExpandForLaunch(string query, string clipboard, out string arguments)
+    {
+        arguments = "";
+        var url = IsUrlTarget;
+        if (IsCmdTarget && (HasCmdMeta(query) || HasCmdMeta(clipboard))) return false;
+        var sb = new System.Text.StringBuilder(Arguments.Length + query.Length + clipboard.Length + 8);
+        var inQuotes = false;
+        var backslashes = 0; // consecutive template backslashes just before the current char
+        var i = 0;
+        while (i < Arguments.Length)
+        {
+            string? value = null;
+            var length = 0;
+            if (string.CompareOrdinal(Arguments, i, "{query}", 0, 7) == 0) { value = query; length = 7; }
+            else if (string.CompareOrdinal(Arguments, i, "{clipboard}", 0, 11) == 0) { value = clipboard; length = 11; }
+            if (value is null)
+            {
+                var c = Arguments[i++];
+                if (c == '"' && backslashes % 2 == 0) inQuotes = !inQuotes;
+                backslashes = c == '\\' ? backslashes + 1 : 0;
+                sb.Append(c);
+                continue;
+            }
+            i += length;
+            backslashes = 0;
+            if (url) sb.Append(Uri.EscapeDataString(value));
+            else if (inQuotes) AppendEscaped(sb, value, i < Arguments.Length && Arguments[i] == '"');
+            else
+            {
+                sb.Append('"');
+                AppendEscaped(sb, value, closingQuoteFollows: true);
+                sb.Append('"');
+            }
+        }
+        arguments = sb.ToString();
+        return true;
+    }
+
+    private static bool HasCmdMeta(string text) => text.AsSpan().IndexOfAny("&|<>^%!\"()\r\n\0") >= 0;
+
+    private static void AppendEscaped(System.Text.StringBuilder sb, string value, bool closingQuoteFollows)
+    {
+        var backslashes = 0;
+        foreach (var c in value)
+        {
+            if (c == '\\')
+            {
+                backslashes++;
+                continue;
+            }
+            sb.Append('\\', c == '"' ? backslashes * 2 + 1 : backslashes);
+            backslashes = 0;
+            sb.Append(c);
+        }
+        sb.Append('\\', closingQuoteFollows ? backslashes * 2 : backslashes);
+    }
 }

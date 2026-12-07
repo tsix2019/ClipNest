@@ -22,6 +22,8 @@ public sealed class AppHost : IDisposable
     public const int PinClickThroughHotkeyId = 5;
     public const int LauncherHotkeyId = 6;
     public const int DialogJumpHotkeyId = 7;
+    public const int CustomCommandHotkeyBase = 100; // ids 100…199, one per custom command
+    private const int CustomCommandHotkeyCount = 100;
 
     private static readonly AppInfoView UnknownApp = new("", ColorMath.NeutralHeader, null);
 
@@ -246,7 +248,39 @@ public sealed class AppHost : IDisposable
         RegisterOptional(PinHotkeyId, Settings.PinHotkey, failed);
         RegisterOptional(PinClickThroughHotkeyId, Settings.PinClickThroughHotkey, failed);
         RegisterOptional(LauncherHotkeyId, Settings.LauncherHotkey, failed);
+        UnregisterCustomCommandHotkeys();
+        for (var i = 0; i < Math.Min(Settings.CustomCommands.Count, CustomCommandHotkeyCount); i++)
+            RegisterOptional(CustomCommandHotkeyBase + i, Settings.CustomCommands[i].Hotkey, failed);
         return failed;
+    }
+
+    /// <summary>Releases every custom command hotkey (while a shortcut is being recorded, and before re-registering).</summary>
+    public void UnregisterCustomCommandHotkeys()
+    {
+        for (var id = CustomCommandHotkeyBase; id < CustomCommandHotkeyBase + CustomCommandHotkeyCount; id++) Hotkeys.Unregister(id);
+    }
+
+    /// <summary>
+    /// Runs a custom command. Text inserted for {query}/{clipboard} is quoted or URL-encoded so it stays data
+    /// (see <see cref="Core.Launcher.CustomCommand.TryExpandForLaunch"/>); cmd.exe/batch targets refuse unsafe text.
+    /// </summary>
+    public async Task RunCustomCommand(Core.Launcher.CustomCommand command, string query)
+    {
+        try
+        {
+            var clipboard = command.Arguments.Contains("{clipboard}", StringComparison.Ordinal)
+                ? await Task.Run(() => Repository.Query(new Core.Abstractions.ClipQuery(SearchQuery.Empty, Limit: 1)).FirstOrDefault()?.Text ?? "")
+                : "";
+            if (!command.TryExpandForLaunch(query, clipboard, out var arguments))
+                Tray.ShowNotification("ClipNest", Loc.Format("Launcher_CustomRefused", command.Name));
+            else if (!Platform.Shell.ShellLauncher.Open(command.Program, arguments))
+                Tray.ShowNotification("ClipNest", Loc.Format("Launcher_ActionFailed", command.Program));
+        }
+        catch (Exception e)
+        {
+            Log.Error($"Custom command {command.Name}", e);
+            Tray.ShowNotification("ClipNest", Loc.Format("Launcher_ActionFailed", e.Message));
+        }
     }
 
     internal Views.LauncherWindow LauncherWindow => _launcherWindow ??= new Views.LauncherWindow(this);
@@ -376,6 +410,8 @@ public sealed class AppHost : IDisposable
         else if (id == PinClickThroughHotkeyId) Pins.ToggleClickThrough();
         else if (id == LauncherHotkeyId) ToggleLauncher();
         else if (id == DialogJumpHotkeyId) DialogJump.OnHotkey();
+        else if (id >= CustomCommandHotkeyBase && id - CustomCommandHotkeyBase < Settings.CustomCommands.Count)
+            _ = RunCustomCommand(Settings.CustomCommands[id - CustomCommandHotkeyBase], "");
         else if (id is global::ClipNest.App.Capture.ScrollCaptureService.DoneHotkeyId or global::ClipNest.App.Capture.ScrollCaptureService.CancelHotkeyId) Scroll.OnHotkey(id);
         else if (id is global::ClipNest.App.Capture.GifRecorder.StopHotkeyId or global::ClipNest.App.Capture.GifRecorder.CancelHotkeyId) Recorder.OnHotkey(id);
     }
@@ -801,6 +837,13 @@ public sealed class AppHost : IDisposable
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         }
         _settingsWindow.Activate();
+    }
+
+    /// <summary>Opens Settings on one page (the tag of its navigation item, e.g. "Ai").</summary>
+    public void OpenSettingsPage(string tag)
+    {
+        OpenSettings();
+        _settingsWindow?.ShowPage(tag);
     }
 
     internal SettingsWindow? SettingsWindowForTests => _settingsWindow;

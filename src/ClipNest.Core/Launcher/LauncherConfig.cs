@@ -186,10 +186,14 @@ public static class CommandLine
         return list;
     }
 
-    /// <summary>One argument as command-line text: quoted when empty or holding white space or quotes (like .NET's PasteArguments).</summary>
-    public static string Quote(string argument)
+    /// <summary>
+    /// One argument as command-line text: quoted when empty or holding white space or quotes (like .NET's PasteArguments).
+    /// <paramref name="force"/> always quotes, for programs that split on other characters themselves (Explorer on commas, wt on semicolons);
+    /// trailing backslashes are still doubled.
+    /// </summary>
+    public static string Quote(string argument, bool force = false)
     {
-        if (argument.Length > 0 && argument.AsSpan().IndexOfAny(" \t\n\v\"") < 0) return argument;
+        if (!force && argument.Length > 0 &&argument.AsSpan().IndexOfAny(" \t\n\v\"") < 0) return argument;
         var sb = new System.Text.StringBuilder(argument.Length + 2).Append('"');
         var backslashes = 0;
         foreach (var c in argument)
@@ -206,5 +210,5 @@ public static class CommandLine
         return sb.Append('\\', backslashes * 2).Append('"').ToString();
     }
 
-    public static string Join(IEnumerable<string> arguments) => string.Join(' ', arguments.Select(Quote));
+    public static string Join(IEnumerable<string> arguments) => string.Join(' ', arguments.Select(a => Quote(a)));
 }

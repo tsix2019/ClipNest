@@ -31,10 +31,11 @@ public static unsafe class ShellLauncher
         }
     }
 
-    /// <summary>Quoted so a drive root like <c>C:\</c> (trailing backslash) cannot swallow the closing quote.</summary>
-    public static string RevealArguments(string path) => "/select," + CommandLine.Quote(path);
+    /// <summary>Always quoted (Explorer splits <c>/select,</c> on commas); a drive root like <c>C:\</c> gets its trailing backslash doubled so it cannot swallow the closing quote.</summary>
+    public static string RevealArguments(string path) => "/select," + CommandLine.Quote(path, force: true);
 
-    public static string TerminalArguments(string folder) => "-d " + CommandLine.Quote(folder);
+    /// <summary>Always quoted: wt treats <c>;</c> as a command separator.</summary>
+    public static string TerminalArguments(string folder) => "-d " + CommandLine.Quote(folder, force: true);
 
     public static void Reveal(string path) => Open("explorer.exe", RevealArguments(path));
 

@@ -7,10 +7,10 @@ public static unsafe class ForegroundInfo
 {
     public static nint Foreground() => User32.GetForegroundWindow();
 
-    /// <summary>The window still exists and is not minimized.</summary>
     /// <summary>The window still exists (minimized counts).</summary>
     public static bool Exists(nint hwnd) => hwnd != 0 && ShellNative.IsWindow(hwnd);
 
+    /// <summary>The window still exists and is not minimized.</summary>
     public static bool IsAlive(nint hwnd) => hwnd != 0 && ShellNative.IsWindow(hwnd) && !ShellNative.IsIconic(hwnd);
 
     public static string ClassName(nint hwnd)

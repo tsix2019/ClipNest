@@ -217,7 +217,13 @@ public sealed class AppHost : IDisposable
         trim.IsRepeating = false;
         trim.Tick += (_, _) =>
         {
-            if (Panel.IsShown) return;
+            if (Panel.IsShown)
+            {
+                // Don't skip the warm-up for the whole session: look again shortly.
+                trim.Interval = TimeSpan.FromSeconds(10);
+                trim.Start();
+                return;
+            }
             try
             {
                 Platform.Capture.Painter.Warm(); // one-time GDI+ start, so the first screenshot opens quickly
@@ -229,8 +235,8 @@ public sealed class AppHost : IDisposable
             try
             {
                 Launcher.Warm();
-                _ = LauncherWindow; // created hidden, so the first double Ctrl only has to show it
-                DialogJump.Prewarm();
+                if (Settings.LauncherDoubleCtrl || Settings.LauncherHotkey.Length > 0) _ = LauncherWindow; // created hidden, so the first double Ctrl only has to show it
+                if (Settings.DialogJumpEnabled) DialogJump.Prewarm();
             }
             catch (Exception e)
             {
@@ -280,9 +286,17 @@ public sealed class AppHost : IDisposable
     {
         try
         {
-            var clipboard = command.Arguments.Contains("{clipboard}", StringComparison.Ordinal) || command.Program.Contains("{clipboard}", StringComparison.Ordinal)
-                ? await Task.Run(() => Reader.ReadText() ?? "")
-                : "";
+            var clipboard = "";
+            if (command.Arguments.Contains("{clipboard}", StringComparison.Ordinal) || command.Program.Contains("{clipboard}", StringComparison.Ordinal))
+            {
+                var (read, text) = await Task.Run(() => (Reader.TryReadText(out var t), t));
+                if (!read)
+                {
+                    Tray.ShowNotification("ClipNest", Loc.Format("Launcher_ClipboardBusy", command.Name)); // a busy clipboard is not an empty one: don't run with ""
+                    return;
+                }
+                clipboard = text ?? "";
+            }
             if (!command.TryBuildLaunch(query, clipboard, Platform.Shell.ProgramResolver.Resolve, out var target, out var arguments, out var refusal))
                 Tray.ShowNotification("ClipNest", Loc.Format(refusal switch
                 {

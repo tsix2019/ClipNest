@@ -419,6 +419,7 @@
   "Launcher_CustomRefused": "{0} was not run: the text has characters that are unsafe for this program",
   "Launcher_CustomNotFound": "{0} was not run: the program was not found",
   "Launcher_CustomTooLong": "{0} was not run: the text is too long or contains a NUL character",
+  "Launcher_ClipboardBusy": "The clipboard is busy — try again",
   "Ai_ConsentQuestionTitle": "Send your question to the AI service?",
   "Ai_ConsentQuestionBody": "The text you type after \"ai\" is sent to the service you configured, {0}, which processes it. ClipNest sends it nowhere else.\n\nYou won't be asked again unless you change the service address. Continue?",
   "Launcher_App": "App",

@@ -16,7 +16,8 @@ internal sealed class LauncherService : IDisposable
     private readonly ConditionalWeakTable<LauncherItem, ILauncherSource> _owners = new();
     private readonly ShellIcons _icons;
     private UsageRanker? _usage;
-    private readonly object _usageLock = new();
+    private readonly object _usageLock = new(); // loading the ranker
+    private readonly object _writeLock = new(); // chaining usage writes
     private Task _usageWrites = Task.CompletedTask; // usage writes run strictly in order
 
     public LauncherService(AppHost host)
@@ -161,7 +162,7 @@ internal sealed class LauncherService : IDisposable
 
     private void QueueUsageWrite(Action write)
     {
-        lock (_usageLock)
+        lock (_writeLock)
         {
             _usageWrites = _usageWrites.ContinueWith(_ =>
             {

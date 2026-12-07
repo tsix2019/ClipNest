@@ -54,6 +54,7 @@ internal sealed class FileIndexer : IDisposable
     public void Restart()
     {
         if (_disposed) return;
+        _host.FileStore.RecreateIfNeeded(); // a file found corrupt at run time is replaced before the rescan refills it
         StopWatching();
         _scan?.Cancel();
         var scanId = DateTime.UtcNow.Ticks;

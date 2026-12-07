@@ -388,10 +388,14 @@ public class LauncherPlatformTests
     public void Shell_arguments_survive_drive_roots()
     {
         Assert.Equal("/select,\"C:\\Program Files\\a b.txt\"", Shell.ShellLauncher.RevealArguments("C:\\Program Files\\a b.txt"));
-        Assert.Equal("-d C:\\Work", Shell.ShellLauncher.TerminalArguments("C:\\Work"));
+        Assert.Equal("-d \"C:\\Work\"", Shell.ShellLauncher.TerminalArguments("C:\\Work"));
         // A trailing backslash is doubled inside quotes, so it cannot escape the closing quote.
         Assert.Equal("-d \"D:\\My Files\\\\\"", Shell.ShellLauncher.TerminalArguments("D:\\My Files\\"));
-        Assert.Equal("-d C:\\", Shell.ShellLauncher.TerminalArguments("C:\\"));
+        Assert.Equal("-d \"C:\\\\\"", Shell.ShellLauncher.TerminalArguments("C:\\"));
+        Assert.Equal("/select,\"C:\\\\\"", Shell.ShellLauncher.RevealArguments("C:\\"));
+        // Explorer splits on commas and wt on semicolons, so those paths are quoted too.
+        Assert.Equal("/select,\"C:\\a\\report,v2.docx\"", Shell.ShellLauncher.RevealArguments("C:\\a\\report,v2.docx"));
+        Assert.Equal("-d \"C:\\a;b\"", Shell.ShellLauncher.TerminalArguments("C:\\a;b"));
     }
 
     [Fact]

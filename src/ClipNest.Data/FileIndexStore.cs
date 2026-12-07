@@ -18,27 +18,92 @@ public sealed class FileIndexStore : IDisposable
 {
     public const int SchemaVersion = 1;
 
-    private readonly SqliteConnection _db;
+    private SqliteConnection _db;
     private readonly Lock _lock = new();
+    private readonly string _path;
+    private readonly Action<string>? _warn;
+    private bool _needsRecreate;
+    private bool _corruptionLogged;
 
-    private FileIndexStore(SqliteConnection connection) => _db = connection;
+    private FileIndexStore(SqliteConnection connection, string path, Action<string>? warn)
+    {
+        _db = connection;
+        _path = path;
+        _warn = warn;
+    }
 
-    /// <summary>Opens (creating if needed) the index. Any failure to open or migrate deletes the file and starts empty.</summary>
-    /// <param name="onRecreated">Called with the reason when the file had to be thrown away.</param>
+    /// <summary>True while the index lives only in memory because the file could not be opened or recreated.</summary>
+    public bool IsInMemory { get; private set; }
+
+    /// <summary>
+    /// Opens (creating if needed) the index. Any failure to open or migrate deletes the file and starts empty; if even that fails
+    /// (file locked, no access) the index falls back to memory for this session, so start-up never throws.
+    /// </summary>
+    /// <param name="onRecreated">Called with the reason when the file had to be thrown away or could not be used.</param>
     public static FileIndexStore Open(string path, Action<string>? onRecreated = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         try
         {
-            return new FileIndexStore(OpenAndMigrate(path));
+            return new FileIndexStore(OpenAndMigrate(path), path, onRecreated);
         }
         catch (Exception e)
         {
             onRecreated?.Invoke($"{Path.GetFileName(path)} unusable ({e.Message}); recreating it");
             DeleteFiles(path);
-            return new FileIndexStore(OpenAndMigrate(path));
+            return OpenFresh(path, onRecreated);
         }
     }
+
+    private static FileIndexStore OpenFresh(string path, Action<string>? warn)
+    {
+        try
+        {
+            return new FileIndexStore(OpenAndMigrate(path), path, warn);
+        }
+        catch (Exception e)
+        {
+            warn?.Invoke($"{Path.GetFileName(path)} still unusable ({e.Message}); the file index lives in memory this session");
+            return new FileIndexStore(OpenAndMigrate(":memory:"), path, warn) { IsInMemory = true };
+        }
+    }
+
+    /// <summary>Deletes and recreates the file after corruption was seen at run time. Call before a rescan; no-op when healthy.</summary>
+    public void RecreateIfNeeded()
+    {
+        lock (_lock)
+        {
+            if (!_needsRecreate) return;
+            _needsRecreate = false;
+            _corruptionLogged = false;
+            _db.Dispose();
+            DeleteFiles(_path);
+            var fresh = OpenFresh(_path, _warn);
+            _db = fresh._db;
+            IsInMemory = fresh.IsInMemory;
+        }
+    }
+
+    /// <summary>Runs a store operation; a corrupt or not-a-database error marks the file for recreation instead of throwing.</summary>
+    private T Guard<T>(Func<T> action, T fallback)
+    {
+        try
+        {
+            return action();
+        }
+        catch (SqliteException e) when (e.Code is 11 or 26)
+        {
+            _needsRecreate = true;
+            if (!_corruptionLogged)
+            {
+                _corruptionLogged = true;
+                _warn?.Invoke($"{Path.GetFileName(_path)} is damaged ({e.Message}); it is recreated on the next scan");
+            }
+            return fallback;
+        }
+    }
+
+    private void Guard(Action action) => Guard(() => { action(); return 0; }, 0);
 
     private static SqliteConnection OpenAndMigrate(string path)
     {
@@ -99,7 +164,7 @@ public sealed class FileIndexStore : IDisposable
             keys[i] = Pinyin.SearchKey(entries[i].Name);
             exts[i] = entries[i].IsDirectory ? "" : Path.GetExtension(entries[i].Name).ToLowerInvariant();
         }
-        lock (_lock)
+        lock (_lock) Guard(() =>
         {
             _db.InTransaction(() =>
             {
@@ -115,13 +180,13 @@ public sealed class FileIndexStore : IDisposable
                     stmt.Reset();
                 }
             });
-        }
+        });
     }
 
     public void DeleteFiles(IReadOnlyList<string> paths)
     {
         if (paths.Count == 0) return;
-        lock (_lock)
+        lock (_lock) Guard(() =>
         {
             _db.InTransaction(() =>
             {
@@ -131,33 +196,33 @@ public sealed class FileIndexStore : IDisposable
                     _db.Execute("DELETE FROM file_index WHERE path = ? OR path LIKE ? ESCAPE '\\'", trimmed, ClipRepository.EscapeLike(trimmed + "\\") + "%");
                 }
             });
-        }
+        });
     }
 
     public void DeleteStaleFiles(string root, long scanId)
     {
-        lock (_lock) _db.Execute("DELETE FROM file_index WHERE root = ? AND scan_id <> ?", root, scanId);
+        lock (_lock) Guard(() => _db.Execute("DELETE FROM file_index WHERE root = ? AND scan_id <> ?", root, scanId));
     }
 
     public void DeleteFilesUnderRoot(string root)
     {
-        lock (_lock) _db.Execute("DELETE FROM file_index WHERE root = ?", root);
+        lock (_lock) Guard(() => _db.Execute("DELETE FROM file_index WHERE root = ?", root));
     }
 
     public int CountFiles()
     {
-        lock (_lock) return (int)_db.Scalar<long>("SELECT COUNT(*) FROM file_index");
+        lock (_lock) return Guard(() => (int)_db.Scalar<long>("SELECT COUNT(*) FROM file_index"), 0);
     }
 
     public IReadOnlyList<string> FileIndexRoots()
     {
-        lock (_lock)
+        lock (_lock) return Guard<IReadOnlyList<string>>(() =>
         {
             var list = new List<string>();
             using var stmt = _db.Prepare("SELECT DISTINCT root FROM file_index");
             while (stmt.Step()) list.Add(stmt.GetString(0)!);
             return list;
-        }
+        }, []);
     }
 
     public IReadOnlyList<FileEntry> SearchFiles(FileSearch search)
@@ -197,7 +262,7 @@ public sealed class FileIndexStore : IDisposable
         sql.Append(" ORDER BY length(name), name LIMIT ?");
         args.Add(search.Limit);
 
-        lock (_lock)
+        lock (_lock) return Guard<IReadOnlyList<FileEntry>>(() =>
         {
             var list = new List<FileEntry>();
             using var stmt = _db.Prepare(sql.ToString());
@@ -205,7 +270,13 @@ public sealed class FileIndexStore : IDisposable
             while (stmt.Step())
                 list.Add(new FileEntry(stmt.GetString(0)!, stmt.GetString(1)!, stmt.GetInt64(2) != 0, DateTimeOffset.FromUnixTimeMilliseconds(stmt.GetInt64(3))));
             return list;
-        }
+        }, []);
+    }
+
+    /// <summary>Runs raw SQL (tests: checkpoint the WAL, empty the page cache).</summary>
+    internal void Raw(string sql)
+    {
+        lock (_lock) _db.Execute(sql);
     }
 
     public void Dispose()

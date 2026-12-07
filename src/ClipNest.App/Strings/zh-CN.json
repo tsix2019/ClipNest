@@ -419,6 +419,7 @@
   "Launcher_CustomRefused": "没有运行 {0}：文本含有对该程序不安全的字符",
   "Launcher_CustomNotFound": "没有运行 {0}：找不到该程序",
   "Launcher_CustomTooLong": "没有运行 {0}：文本太长或含有 NUL 字符",
+  "Launcher_ClipboardBusy": "剪贴板正忙，请稍后再试",
   "Ai_ConsentQuestionTitle": "把问题发送给 AI 服务？",
   "Ai_ConsentQuestionBody": "你在“ai ”后输入的文字会发送到你配置的服务 {0}，由该服务处理。ClipNest 不会把它发到别处。\n\n以后不再询问，除非你更换服务地址。继续吗？",
   "Launcher_App": "应用",

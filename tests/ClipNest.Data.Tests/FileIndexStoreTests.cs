@@ -116,6 +116,66 @@ public class FileIndexStoreTests
     }
 
     [Fact]
+    public void A_locked_index_file_falls_back_to_memory_instead_of_throwing()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "clipnest-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "fileindex.db");
+        try
+        {
+            File.WriteAllBytes(path, [.. Enumerable.Range(0, 4096).Select(i => (byte)(i * 31 + 7))]);
+            using var hold = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None); // can be neither opened by SQLite nor deleted
+            var warnings = new List<string>();
+            using var store = FileIndexStore.Open(path, warnings.Add);
+            Assert.True(store.IsInMemory);
+            Assert.NotEmpty(warnings);
+            store.UpsertFiles([F(@"C:\d.txt")], @"C:\d", 1);
+            Assert.Equal(1, store.CountFiles());
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void Runtime_corruption_returns_empty_results_then_recreates_the_file()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "clipnest-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "fileindex.db");
+        try
+        {
+            var warnings = new List<string>();
+            using var store = FileIndexStore.Open(path, warnings.Add);
+            var many = Enumerable.Range(0, 3000).Select(i => F($@"C:\d\file{i}.txt")).ToList();
+            store.UpsertFiles(many, @"C:\d", 1);
+            Assert.Equal(3000, store.CountFiles());
+
+            // Scribble over the pages of the live database (WAL checkpointed first) so reads hit garbage.
+            store.Raw("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA cache_size=0;");
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
+            {
+                fs.Position = 4096;
+                fs.Write([.. Enumerable.Range(0, 20000).Select(i => (byte)(i * 13 + 5))]);
+            }
+
+            Assert.Empty(store.SearchFiles(new FileSearch(["file"])));
+            Assert.Empty(store.SearchFiles(new FileSearch(["file"]))); // does not throw again
+            Assert.Single(warnings, w => w.Contains("damaged")); // logged once
+
+            store.RecreateIfNeeded();
+            Assert.Equal(0, store.CountFiles());
+            store.UpsertFiles([F(@"C:\d.txt")], @"C:\d", 2);
+            Assert.Equal(1, store.CountFiles());
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
     public void Clipnest_db_has_no_file_index_table_even_if_an_early_V3_created_it()
     {
         using var db = new TestDb();

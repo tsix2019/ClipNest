@@ -97,7 +97,7 @@ internal static unsafe partial class ShellNative
     [LibraryImport("powrprof.dll")] [return: MarshalAs(UnmanagedType.U1)]
     public static partial bool SetSuspendState([MarshalAs(UnmanagedType.U1)] bool hibernate, [MarshalAs(UnmanagedType.U1)] bool force, [MarshalAs(UnmanagedType.U1)] bool wakeupEventsDisabled);
 
-    [StructLayout(LayoutKind.Sequential)]
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
     public struct TOKEN_PRIVILEGES
     {
         public uint PrivilegeCount;

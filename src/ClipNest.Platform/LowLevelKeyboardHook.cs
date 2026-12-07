@@ -23,6 +23,7 @@ public abstract unsafe class LowLevelKeyboardHook : IDisposable
     private volatile nint _hook;
     private int _recoveries;
     private uint _worstDelayMs; // hook thread only
+    private int _eventsSeen;
 
     protected LowLevelKeyboardHook(string name, TimeSpan refreshEvery)
     {
@@ -42,6 +43,9 @@ public abstract unsafe class LowLevelKeyboardHook : IDisposable
 
     /// <summary>How many times the hook was found removed by Windows and put back.</summary>
     internal int Recoveries => Volatile.Read(ref _recoveries);
+
+    /// <summary>Key events delivered to this instance (lets tests prove the per-thread dispatch).</summary>
+    internal int EventsSeen => Volatile.Read(ref _eventsSeen);
 
     /// <summary>Reinstalls the hook now instead of at the next tick.</summary>
     internal void RefreshNow() => PostThreadMessageW(_threadId, WM_REFRESH, 0, 0);
@@ -115,6 +119,7 @@ public abstract unsafe class LowLevelKeyboardHook : IDisposable
                 var data = (KBDLLHOOKSTRUCT*)lParam;
                 var delay = unchecked((uint)Environment.TickCount - data->time);
                 if (delay > self._worstDelayMs && delay < 60_000) self._worstDelayMs = delay;
+                Interlocked.Increment(ref self._eventsSeen);
                 if (self.Handle((uint)wParam, data)) return 1; // swallow
             }
             catch (Exception e)

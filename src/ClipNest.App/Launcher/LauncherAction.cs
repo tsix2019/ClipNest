@@ -44,7 +44,7 @@ internal static class LauncherActions
     public static IReadOnlyList<LauncherAction> ForPath(AppHost host, string path, bool isDirectory)
     {
         var list = new List<LauncherAction>();
-        if (host.Launcher.DialogTarget != 0) list.Add(ForDialog(host, path, isDirectory)); // Task 18
+        if (host.Launcher.DialogTarget != 0) list.Add(ForDialog(host, path, isDirectory));
         list.Add(Simple("Launcher_Open", "\uE8E5", "Enter", () => ShellLauncher.Open(path)));
         if (!isDirectory && Runnable.Contains(Path.GetExtension(path)))
             list.Add(Simple("Launcher_RunAsAdmin", "\uE7EF", "Ctrl+Shift+Enter", () => ShellLauncher.Open(path, asAdmin: true)));
@@ -58,7 +58,13 @@ internal static class LauncherActions
         return list;
     }
 
-    /// <summary>Replaced in Task 18; until then it just opens the item.</summary>
     private static LauncherAction ForDialog(AppHost host, string path, bool isDirectory) =>
-        Simple("Launcher_Open", "\uE8E5", "Enter", () => ShellLauncher.Open(path));
+        new(Loc.Get("Launcher_InDialog"), "\uE8DA", "Enter", async () =>
+        {
+            var dialog = host.DialogJump.CurrentDialog;
+            if (dialog == 0) return;
+            await PasteInjector.ActivateAsync(dialog);
+            if (isDirectory) await host.DialogJump.JumpAsync(path);
+            else await host.DialogJump.SelectFileAsync(path);
+        });
 }

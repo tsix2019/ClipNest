@@ -382,6 +382,8 @@
   "Launcher_NoResults": "没有结果",
   "Launcher_Actions": "操作",
   "Launcher_Open": "打开",
+  "Launcher_ForDialog": "为对话框选择文件夹或文件…",
+  "Launcher_InDialog": "在对话框中打开",
   "Launcher_RunAsAdmin": "以管理员身份运行",
   "Launcher_Reveal": "打开所在位置",
   "Launcher_CopyFile": "复制文件",

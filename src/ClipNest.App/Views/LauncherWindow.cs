@@ -130,6 +130,8 @@ public sealed partial class LauncherWindow : Window
         _host.Injector.CaptureTarget(); // paste results go back to the app the user was in
         _service.Apps.RefreshIfStale();
         CloseMenu();
+        _service.DialogTarget = _host.DialogJump.CurrentDialog;
+        _box.PlaceholderText = Loc.Get(_service.DialogTarget != 0 ? "Launcher_ForDialog" : "Launcher_Placeholder");
         _box.Text = "";
         _items = [];
         Render();

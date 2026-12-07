@@ -19,6 +19,21 @@ internal sealed class FileSource(AppHost host) : ILauncherSource, IDisposable
 
     public async Task<IReadOnlyList<LauncherItem>> SearchAsync(LauncherQuery query, int limit, CancellationToken ct)
     {
+        if (host.Launcher.DialogTarget != 0 && query.IsEmpty)
+        {
+            var folders = await host.DialogJump.CollectAsync();
+            return folders.Select((f, i) => new LauncherItem
+            {
+                Key = "file:" + f.ToLowerInvariant(),
+                Kind = LauncherItemKind.Folder,
+                Title = Path.GetFileName(f.TrimEnd('\\')) is { Length: > 0 } n ? n : f,
+                Subtitle = f,
+                Glyph = "\uE8B7",
+                Score = 100 - i,
+                Path = f,
+            }).ToList();
+        }
+
         var terms = query.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var filesMode = query.Mode == LauncherMode.Files;
         if (!filesMode && query.Text.Length < 2) return []; // short input: apps and commands only

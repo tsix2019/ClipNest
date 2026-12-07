@@ -382,6 +382,8 @@
   "Launcher_NoResults": "No results",
   "Launcher_Actions": "Actions",
   "Launcher_Open": "Open",
+  "Launcher_ForDialog": "Pick a folder or file for the dialog…",
+  "Launcher_InDialog": "Open in the dialog",
   "Launcher_RunAsAdmin": "Run as administrator",
   "Launcher_Reveal": "Open file location",
   "Launcher_CopyFile": "Copy file",

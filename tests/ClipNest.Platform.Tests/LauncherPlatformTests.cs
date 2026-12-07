@@ -334,4 +334,33 @@ public class LauncherPlatformTests
         if (client.IsAvailable) Assert.Skip("Everything is running on this machine.");
         Assert.Null(await client.SearchAsync("x", 10, TimeSpan.FromMilliseconds(200), CancellationToken.None));
     }
+
+    [Fact]
+    public void Start_menu_shortcuts_are_listed_without_uninstallers()
+    {
+        var apps = Shell.AppCatalog.ScanShortcuts();
+        Assert.All(apps, a => Assert.DoesNotContain("uninstall", a.Name, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(apps.Count, apps.Select(a => a.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [Fact]
+    public async Task Packaged_apps_scan_never_throws()
+    {
+        var dir = Directory.CreateTempSubdirectory("clipnest-logos-").FullName;
+        var apps = await Shell.AppCatalog.ScanPackagesAsync(dir);
+        Assert.All(apps, a => Assert.False(string.IsNullOrEmpty(a.AppUserModelId)));
+    }
+
+    [Fact]
+    public async Task Shell_icons_are_cached_as_png()
+    {
+        var dir = Directory.CreateTempSubdirectory("clipnest-icons-").FullName;
+        using var sta = new Shell.StaThread("test");
+        var icons = new Shell.ShellIcons(dir, new ImageProcessor());
+        var folder = await sta.RunAsync(() => icons.IconFor(Path.GetTempPath(), isDirectory: true));
+        var txt = await sta.RunAsync(() => icons.IconFor(@"C:\does-not-exist\a.txt", isDirectory: false));
+        Assert.True(File.Exists(folder));
+        Assert.True(File.Exists(txt));
+        Assert.Equal(txt, await sta.RunAsync(() => icons.IconFor(@"D:\other\b.TXT", isDirectory: false))); // one icon per extension
+    }
 }

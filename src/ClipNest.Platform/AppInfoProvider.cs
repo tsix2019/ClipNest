@@ -108,20 +108,26 @@ public sealed unsafe class AppInfoProvider(string iconDirectory, IClipRepository
         if (User32.PrivateExtractIconsW(exePath, 0, size, size, &hIcon, &id, 1, 0) == 0 || hIcon == 0) return null;
         try
         {
-            if (!User32.GetIconInfo(hIcon, out var ii)) return null;
-            try
-            {
-                return BitmapToBgra(ii.hbmColor, size);
-            }
-            finally
-            {
-                if (ii.hbmColor != 0) Gdi32.DeleteObject(ii.hbmColor);
-                if (ii.hbmMask != 0) Gdi32.DeleteObject(ii.hbmMask);
-            }
+            return IconPixels(hIcon, size);
         }
         finally
         {
             User32.DestroyIcon(hIcon);
+        }
+    }
+
+    /// <summary>BGRA top-down pixels of an icon (the caller keeps ownership of <paramref name="hIcon"/>).</summary>
+    internal static byte[]? IconPixels(nint hIcon, int size)
+    {
+        if (!User32.GetIconInfo(hIcon, out var ii)) return null;
+        try
+        {
+            return BitmapToBgra(ii.hbmColor, size);
+        }
+        finally
+        {
+            if (ii.hbmColor != 0) Gdi32.DeleteObject(ii.hbmColor);
+            if (ii.hbmMask != 0) Gdi32.DeleteObject(ii.hbmMask);
         }
     }
 

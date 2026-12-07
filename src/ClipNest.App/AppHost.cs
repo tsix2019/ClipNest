@@ -88,6 +88,7 @@ public sealed class AppHost : IDisposable
     internal Capture.GifRecorder Recorder { get; private set; } = null!;
     internal Platform.Shell.StaThread Shell { get; private set; } = null!;
     internal Launcher.DialogJumpService DialogJump { get; private set; } = null!;
+    internal Launcher.LauncherService Launcher { get; private set; } = null!;
 
     public bool IsPaused => Monitor.Paused;
     public DateTimeOffset? PausedUntil { get; private set; }
@@ -155,6 +156,7 @@ public sealed class AppHost : IDisposable
         Recorder = new Capture.GifRecorder(this);
         Shell = new Platform.Shell.StaThread("Shell");
         DialogJump = new Launcher.DialogJumpService(this);
+        Launcher = new Launcher.LauncherService(this);
         Injector.ForegroundChanged += DialogJump.OnForegroundChanged;
 
         var failed = RegisterHotkeys();
@@ -206,6 +208,7 @@ public sealed class AppHost : IDisposable
                 Log.Error("GDI+ warm-up", e);
             }
             MemoryTrimmer.Trim();
+            Launcher.Warm();
             using var p = System.Diagnostics.Process.GetCurrentProcess();
             Log.Info($"Startup trim: workingSet={p.WorkingSet64 / 1048576} MB private={p.PrivateMemorySize64 / 1048576} MB");
         };
@@ -903,6 +906,7 @@ public sealed class AppHost : IDisposable
 
     public void Dispose()
     {
+        Launcher?.Dispose();
         DialogJump?.Dispose();
         Shell?.Dispose();
         Stack?.Dispose();

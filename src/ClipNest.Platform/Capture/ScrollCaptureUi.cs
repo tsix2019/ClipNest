@@ -47,7 +47,9 @@ public sealed unsafe class SimpleWindow : IDisposable
     private static readonly Dictionary<nint, SimpleWindow> Windows = [];
     private static bool _registered;
 
+    private const nuint FadeTimer = 1;
     private readonly Action<Painter, int, int>? _paint;
+    private readonly Tween _fade = new(0);
     private DibSurface? _back;
 
     /// <param name="clickThrough">Clicks pass to the windows below (frame edges).</param>
@@ -71,10 +73,10 @@ public sealed unsafe class SimpleWindow : IDisposable
             }
             _registered = true;
         }
-        var ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | (clickThrough ? WS_EX_TRANSPARENT | WS_EX_LAYERED : 0);
+        var ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED | (clickThrough ? WS_EX_TRANSPARENT : 0);
         Handle = CreateWindowExW(ex, ClassName, "ClipNest", WS_POPUP, bounds.X, bounds.Y, bounds.Width, bounds.Height, 0, 0, hInstance, 0);
         if (Handle == 0) throw new InvalidOperationException($"CreateWindowEx failed: {Marshal.GetLastPInvokeError()}");
-        if (clickThrough) SetLayeredWindowAttributes(Handle, 0, 255, LWA_ALPHA);
+        SetLayeredWindowAttributes(Handle, 0, 0, LWA_ALPHA);
         Windows[Handle] = this;
         Size = (bounds.Width, bounds.Height);
     }
@@ -86,7 +88,13 @@ public sealed unsafe class SimpleWindow : IDisposable
     /// <summary>A left click at a point (client pixels).</summary>
     public event Action<PointI>? Clicked;
 
-    public void Show() => SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+    /// <summary>Shows the window, fading in.</summary>
+    public void Show()
+    {
+        SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+        _fade.Animate(255, 140, Environment.TickCount64);
+        SetTimer(Handle, FadeTimer, 10, 0);
+    }
 
     public void Invalidate()
     {
@@ -124,6 +132,13 @@ public sealed unsafe class SimpleWindow : IDisposable
                 }
                 case WM_ERASEBKGND:
                     return 1;
+                case WM_TIMER when wParam == (nint)FadeTimer:
+                {
+                    var now = Environment.TickCount64;
+                    SetLayeredWindowAttributes(hwnd, 0, (byte)Math.Round(w._fade.Value(now)), LWA_ALPHA);
+                    if (!w._fade.IsRunning(now)) KillTimer(hwnd, FadeTimer);
+                    return 0;
+                }
                 case WM_LBUTTONUP:
                     w.Clicked?.Invoke(new PointI((short)(lParam & 0xFFFF), (short)((lParam >> 16) & 0xFFFF)));
                     return 0;

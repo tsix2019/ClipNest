@@ -69,6 +69,23 @@ public sealed class AppSettings
     /// <summary>The user agreed that screenshots may be sent to the configured service.</summary>
     public bool AiConsent { get; set; }
 
+    /// <summary>Models the service offers (fetched with the key), for the model pickers.</summary>
+    public List<string> AiModels { get; set; } = [];
+
+    /// <summary>Seconds a delayed screenshot waits (tray menu, delayed-capture hotkey).</summary>
+    public int CaptureDelaySeconds { get; set; } = 3;
+
+    /// <summary>Starts a delayed screenshot (empty = no hotkey).</summary>
+    public string DelayCaptureHotkey { get; set; } = "";
+
+    /// <summary>"off", "always" (every screenshot) or "optional" (a toolbar button turns it on).</summary>
+    public string WatermarkMode { get; set; } = "off";
+
+    public string WatermarkText { get; set; } = "";
+
+    /// <summary>Repeat the watermark over the whole image instead of one corner mark.</summary>
+    public bool WatermarkTiled { get; set; }
+
     /// <summary>Executable paths (case-insensitive) whose copies are never recorded.</summary>
     public List<string> IgnoredApps { get; set; } = [];
 

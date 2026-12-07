@@ -7,6 +7,7 @@ using ClipNest.Platform;
 using ClipNest.Platform.Capture;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -36,6 +37,7 @@ public sealed partial class AiChatWindow : Window
     private readonly TextBox _input;
     private readonly Button _send;
     private CancellationTokenSource? _cts;
+    private string _model = "";
     private byte[]? _png;
 
     internal AiChatWindow(AppHost host, AiService ai, PinImage image, IReadOnlyList<OcrLine>? knownLines)
@@ -59,7 +61,13 @@ public sealed partial class AiChatWindow : Window
             Child = picture, // scaled to fit the pane
         };
 
-        _messages = new StackPanel { Spacing = 12, Padding = new Thickness(0, 0, 12, 0) };
+        _messages = new StackPanel
+        {
+            Spacing = 12,
+            Padding = new Thickness(0, 0, 12, 0),
+            // New messages slide in.
+            ChildrenTransitions = new Microsoft.UI.Xaml.Media.Animation.TransitionCollection { new Microsoft.UI.Xaml.Media.Animation.EntranceThemeTransition { IsStaggeringEnabled = false } },
+        };
         _scroller = new ScrollViewer { Content = _messages, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
         var prompts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -96,12 +104,25 @@ public sealed partial class AiChatWindow : Window
         Grid.SetColumn(_send, 1);
         inputRow.Children.Add(_send);
 
-        var model = new TextBlock
+        // Model switcher: the models fetched in settings, plus the current one.
+        _model = _ai.Endpoint.Model;
+        var models = new ComboBox { MinWidth = 220, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var m in _ai.Models.Prepend(_model).Distinct(StringComparer.OrdinalIgnoreCase)) models.Items.Add(m);
+        models.SelectedItem = _model;
+        models.SelectionChanged += (_, _) =>
         {
-            Text = $"{_ai.Endpoint.Model} · {_ai.Endpoint.Host}" + (_ai.Vision ? "" : " · " + Loc.Get("Ai_TextOnly")),
+            if (models.SelectedItem is not string chosen || chosen == _model) return;
+            _model = chosen;
+            _ai.RememberModel(chosen);
+        };
+        var hostText = new TextBlock
+        {
+            Text = _ai.Endpoint.Host + (_ai.Vision ? "" : " · " + Loc.Get("Ai_TextOnly")),
             FontSize = 11,
+            VerticalAlignment = VerticalAlignment.Center,
             Foreground = ThemeManager.Brush("TextFillColorTertiaryBrush"),
         };
+        var model = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { models, hostText } };
 
         var chat = new Grid
         {
@@ -183,26 +204,41 @@ public sealed partial class AiChatWindow : Window
         question = question.Trim();
         if (question.Length == 0 || _cts is not null) return;
         _input.Text = "";
-        AddBubble(question, user: true);
-        var answer = AddBubble("", user: false);
+        AddBubble(user: true).Child = new TextBlock
+        {
+            Text = question,
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true,
+            Foreground = ThemeManager.Brush("TextOnAccentFillColorPrimaryBrush"),
+        };
+        var answer = AddBubble(user: false);
+        answer.Child = new TextBlock { Text = "…", Foreground = ThemeManager.Brush("TextFillColorSecondaryBrush") };
         _cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         _send.Content = Loc.Get("Ai_Stop");
         var sb = new StringBuilder();
         var added = 0;
+        var lastRender = 0L;
         try
         {
             var message = _history.Count == 0 ? await FirstMessageAsync(question) : ChatMessage.User(question);
             _history.Add(message);
             added = 1;
             List<ChatMessage> conversation = [ChatMessage.System(SystemPrompt), .. _history];
-            await foreach (var delta in _ai.Client.StreamAsync(_ai.Endpoint, conversation, _cts.Token))
+            var endpoint = _ai.Endpoint with { Model = _model };
+            await foreach (var delta in _ai.Client.StreamAsync(endpoint, conversation, _cts.Token))
             {
                 sb.Append(delta);
-                answer.Text = sb.ToString();
-                _scroller.ChangeView(null, _scroller.ScrollableHeight, null, disableAnimation: true);
+                // Re-render the Markdown a few times a second while it streams.
+                var now = Environment.TickCount64;
+                if (now - lastRender >= 120)
+                {
+                    lastRender = now;
+                    answer.Child = RenderMarkdown(sb.ToString(), final: false);
+                    _scroller.ChangeView(null, _scroller.ScrollableHeight, null, disableAnimation: true);
+                }
             }
             _history.Add(ChatMessage.Assistant(sb.ToString()));
-            ShowAnswer(answer, sb.ToString());
+            answer.Child = RenderMarkdown(sb.ToString(), final: true);
         }
         catch (Exception e)
         {
@@ -220,76 +256,144 @@ public sealed partial class AiChatWindow : Window
         }
     }
 
-    /// <summary>Adds a message bubble; returns the text block to stream into.</summary>
-    private TextBlock AddBubble(string text, bool user)
+    /// <summary>Adds an empty message bubble (its content is set by the caller).</summary>
+    private Border AddBubble(bool user)
     {
-        var block = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
         var bubble = new Border
         {
-            Padding = new Thickness(12, 8, 12, 8),
+            Padding = new Thickness(14, 10, 14, 10),
             CornerRadius = new CornerRadius(8),
             HorizontalAlignment = user ? HorizontalAlignment.Right : HorizontalAlignment.Stretch,
             MaxWidth = user ? 480 : double.PositiveInfinity,
-            Background = ThemeManager.Brush(user ? "AccentFillColorTertiaryBrush" : "CardBackgroundFillColorDefaultBrush"),
-            Child = block,
+            Background = ThemeManager.Brush(user ? "AccentFillColorDefaultBrush" : "CardBackgroundFillColorDefaultBrush"),
         };
-        if (user) block.Foreground = ThemeManager.Brush("TextOnAccentFillColorPrimaryBrush");
-        else block.Text = text.Length == 0 ? "…" : text;
         _messages.Children.Add(bubble);
-        return block;
+        return bubble;
     }
 
-    /// <summary>Replaces the streamed text with formatted blocks: text, and code with a copy button.</summary>
-    private void ShowAnswer(TextBlock streamed, string text)
+    /// <summary>
+    /// The answer as formatted text: headings, paragraphs, lists, quotes, inline bold / italic / code / links, and code
+    /// blocks with a copy button. <paramref name="final"/> adds "Copy answer".
+    /// </summary>
+    private UIElement RenderMarkdown(string text, bool final)
     {
-        if (streamed.Parent is not Border bubble) return;
-        var panel = new StackPanel { Spacing = 8 };
-        var parts = text.Split("```");
+        var panel = new StackPanel { Spacing = 6 };
+        RichTextBlock? rich = null;
+        RichTextBlock Rich()
+        {
+            if (rich is not null) return rich;
+            rich = new RichTextBlock { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap, LineHeight = 22 };
+            panel.Children.Add(rich);
+            return rich;
+        }
+
+        foreach (var block in Markdown.Parse(text))
+        {
+            switch (block.Kind)
+            {
+                case MdBlockKind.Code:
+                    rich = null;
+                    panel.Children.Add(CodeBlock(block.Code));
+                    continue;
+                case MdBlockKind.Rule:
+                    rich = null;
+                    panel.Children.Add(new Border { Height = 1, Margin = new Thickness(0, 4, 0, 4), Background = ThemeManager.Brush("DividerStrokeColorDefaultBrush") });
+                    continue;
+            }
+            var p = new Paragraph { Margin = new Thickness(0, 0, 0, 6) };
+            switch (block.Kind)
+            {
+                case MdBlockKind.Heading:
+                    p.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                    p.FontSize = block.Level switch { 1 => 20, 2 => 18, 3 => 16, _ => 15 };
+                    p.Margin = new Thickness(0, 6, 0, 4);
+                    break;
+                case MdBlockKind.Bullet:
+                    p.Margin = new Thickness(16 + block.Level * 18, 0, 0, 2);
+                    p.TextIndent = -14;
+                    p.Inlines.Add(new Run { Text = block.Level == 0 ? "•  " : "◦  " });
+                    break;
+                case MdBlockKind.Numbered:
+                    p.Margin = new Thickness(16 + block.Level * 18, 0, 0, 2);
+                    p.TextIndent = -16;
+                    p.Inlines.Add(new Run { Text = block.Number.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".  " });
+                    break;
+                case MdBlockKind.Quote:
+                    p.Margin = new Thickness(12, 0, 0, 6);
+                    p.Foreground = ThemeManager.Brush("TextFillColorSecondaryBrush");
+                    p.Inlines.Add(new Run { Text = "▍ ", Foreground = ThemeManager.Brush("AccentTextFillColorPrimaryBrush") });
+                    break;
+            }
+            foreach (var inline in block.Inlines) AddInline(p, inline);
+            Rich().Blocks.Add(p);
+        }
+
+        if (final)
+        {
+            var copyAll = new HyperlinkButton { Content = Loc.Get("Ai_CopyAnswer"), Padding = new Thickness(0), FontSize = 12 };
+            copyAll.Click += (_, _) => _host.Writer.Write(new ClipboardPayload { Text = text }, plainText: true);
+            panel.Children.Add(copyAll);
+        }
+        return panel;
+    }
+
+    private static void AddInline(Paragraph p, MdInline inline)
+    {
+        // Line breaks inside a paragraph are kept.
+        var parts = inline.Text.Split('\n');
+        Span target = new Span();
+        if (inline.Style.HasFlag(InlineStyle.Link) && inline.Url is { } url
+            && Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+        {
+            target = new Hyperlink { NavigateUri = uri };
+        }
         for (var i = 0; i < parts.Length; i++)
         {
-            var part = parts[i];
-            if (i % 2 == 0)
+            if (i > 0) target.Inlines.Add(new LineBreak());
+            if (parts[i].Length == 0) continue;
+            var run = new Run { Text = parts[i] };
+            if (inline.Style.HasFlag(InlineStyle.Bold)) run.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            if (inline.Style.HasFlag(InlineStyle.Italic)) run.FontStyle = Windows.UI.Text.FontStyle.Italic;
+            if (inline.Style.HasFlag(InlineStyle.Strike)) run.TextDecorations = Windows.UI.Text.TextDecorations.Strikethrough;
+            if (inline.Style.HasFlag(InlineStyle.Code))
             {
-                var plain = part.Trim('\n', '\r');
-                if (plain.Trim().Length > 0) panel.Children.Add(new TextBlock { Text = plain, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
-                continue;
+                run.FontFamily = new FontFamily("Cascadia Mono, Consolas");
+                run.Foreground = ThemeManager.Brush("AccentTextFillColorPrimaryBrush");
             }
-            // Code block: drop the language tag on the first line.
-            var newline = part.IndexOf('\n');
-            var code = (newline >= 0 && !part[..newline].Contains(' ') ? part[(newline + 1)..] : part).TrimEnd('\n', '\r');
-            var copy = new Button { Content = new FontIcon { Glyph = "\uE8C8", FontSize = 12 }, Padding = new Thickness(6), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
-            ToolTipService.SetToolTip(copy, Loc.Get("Ai_CopyCode"));
-            copy.Click += (_, _) => _host.Writer.Write(new ClipboardPayload { Text = code }, plainText: true);
-            var grid = new Grid();
-            grid.Children.Add(new TextBlock
-            {
-                Text = code,
-                FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-                FontSize = 12.5,
-                IsTextSelectionEnabled = true,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 36, 0),
-            });
-            grid.Children.Add(copy);
-            panel.Children.Add(new Border
-            {
-                Background = ThemeManager.Brush("SubtleFillColorSecondaryBrush"),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(10, 8, 6, 8),
-                Child = grid,
-            });
+            target.Inlines.Add(run);
         }
-        var copyAll = new HyperlinkButton { Content = Loc.Get("Ai_CopyAnswer"), Padding = new Thickness(0), FontSize = 12 };
-        copyAll.Click += (_, _) => _host.Writer.Write(new ClipboardPayload { Text = text }, plainText: true);
-        panel.Children.Add(copyAll);
-        bubble.Child = panel;
+        p.Inlines.Add(target);
     }
 
-    private void ShowError(TextBlock streamed, string partial, string message, string question)
+    private Border CodeBlock(string code)
     {
-        if (streamed.Parent is not Border bubble) return;
+        var copy = new Button { Content = new FontIcon { Glyph = "", FontSize = 12 }, Padding = new Thickness(6), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
+        ToolTipService.SetToolTip(copy, Loc.Get("Ai_CopyCode"));
+        copy.Click += (_, _) => _host.Writer.Write(new ClipboardPayload { Text = code }, plainText: true);
+        var grid = new Grid();
+        grid.Children.Add(new TextBlock
+        {
+            Text = code,
+            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontSize = 12.5,
+            IsTextSelectionEnabled = true,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 36, 0),
+        });
+        grid.Children.Add(copy);
+        return new Border
+        {
+            Background = ThemeManager.Brush("SubtleFillColorSecondaryBrush"),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(10, 8, 6, 8),
+            Child = grid,
+        };
+    }
+
+    private void ShowError(Border bubble, string partial, string message, string question)
+    {
         var panel = new StackPanel { Spacing = 6 };
-        if (partial.Length > 0) panel.Children.Add(new TextBlock { Text = partial, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+        if (partial.Length > 0) panel.Children.Add(RenderMarkdown(partial, final: false));
         panel.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Foreground = ThemeManager.Brush("SystemFillColorCriticalBrush") });
         var retry = new HyperlinkButton { Content = Loc.Get("Ai_Retry"), Padding = new Thickness(0) };
         retry.Click += (_, _) =>

@@ -86,6 +86,21 @@ public class AiClientTests
     }
 
     [Fact]
+    public async Task Lists_models_with_the_key()
+    {
+        var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{\"data\":[{\"id\":\"b-model\"},{\"id\":\"a-model\"}]}", Encoding.UTF8, "application/json"),
+        });
+        using var client = new AiClient(handler);
+        var models = await client.ListModelsAsync(Endpoint, CancellationToken.None);
+        Assert.Equal(new[] { "a-model", "b-model" }, models);
+        Assert.Equal(HttpMethod.Get, handler.Last!.Method);
+        Assert.Equal("https://api.example.com/v1/models", handler.Last.RequestUri!.ToString());
+        Assert.Equal("Bearer sk-test", handler.Last.Headers.Authorization!.ToString());
+    }
+
+    [Fact]
     public void Secrets_round_trip_and_garbage_is_empty()
     {
         var p = SecretStore.Protect("sk-123 密钥");

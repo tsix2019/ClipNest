@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build ClipNest — a native Windows clipboard manager whose logic, interaction and look follow macOS Paste — through milestones M1 (core), M2 (organize), M3 (advanced).
+**Goal:** Build ClipNest — a native Windows clipboard manager — through milestones M1 (core), M2 (organize), M3 (advanced).
 
 **Architecture:** Four projects with one-way dependencies: `App (WinUI 3) → Platform (Win32/WinRT) + Data (winsqlite3) → Core (pure .NET)`. Clipboard events arrive on a message-only window, are read into a `ClipboardSnapshot`, ingested by `ClipIngestor` (classify → hash → dedupe → persist blobs → insert/touch), and surfaced to a bottom-docked acrylic panel of horizontally virtualized cards. Pasting writes the item back to the clipboard (tagged so the monitor skips it), restores the previously focused window and injects Ctrl+V.
 

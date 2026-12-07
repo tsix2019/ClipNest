@@ -20,6 +20,7 @@ public sealed class AppHost : IDisposable
     public const int CaptureHotkeyId = 3;
     public const int PinHotkeyId = 4;
     public const int PinClickThroughHotkeyId = 5;
+    public const int DelayCaptureHotkeyId = 6;
 
     private static readonly AppInfoView UnknownApp = new("", ColorMath.NeutralHeader, null);
 
@@ -214,11 +215,11 @@ public sealed class AppHost : IDisposable
     public List<string> RegisterHotkeys()
     {
         var failed = new List<string>();
-        if (!HotkeyGesture.TryParse(Settings.PanelHotkey, out var panel) || !Hotkeys.Register(PanelHotkeyId, panel))
-            failed.Add(Settings.PanelHotkey);
-        if (HotkeyGesture.TryParse(Settings.StackHotkey, out var stack) && !Hotkeys.Register(StackHotkeyId, stack))
-            failed.Add(Settings.StackHotkey);
+        // Every shortcut may be cleared in settings (the panel still opens from the tray or Win+V).
+        RegisterOptional(PanelHotkeyId, Settings.PanelHotkey, failed);
+        RegisterOptional(StackHotkeyId, Settings.StackHotkey, failed);
         RegisterOptional(CaptureHotkeyId, Settings.CaptureHotkey, failed);
+        RegisterOptional(DelayCaptureHotkeyId, Settings.DelayCaptureHotkey, failed);
         RegisterOptional(PinHotkeyId, Settings.PinHotkey, failed);
         RegisterOptional(PinClickThroughHotkeyId, Settings.PinClickThroughHotkey, failed);
         return failed;
@@ -255,6 +256,9 @@ public sealed class AppHost : IDisposable
     /// </summary>
     public void SyncStartupRegistration()
     {
+        // A copy with its own data folder (portable, test build) must not take over the installed copy's
+        // sign-in entry: both use the same Run value and task name.
+        if (!CanRunAsAdmin) return;
         var runAsAdmin = Settings.RunAsAdmin && CanRunAsAdmin;
         var atSignIn = Settings.LaunchAtStartup;
         var exe = ExePath;
@@ -322,6 +326,8 @@ public sealed class AppHost : IDisposable
         else if (id == CaptureHotkeyId) StartCapture();
         else if (id == PinHotkeyId) Pins.PinClipboard();
         else if (id == PinClickThroughHotkeyId) Pins.ToggleClickThrough();
+        else if (id == DelayCaptureHotkeyId) Capture.StartDelayed(Settings.CaptureDelaySeconds);
+        else if (id == global::ClipNest.App.Capture.CaptureService.CancelDelayHotkeyId) Capture.CancelDelay();
         else if (id is global::ClipNest.App.Capture.ScrollCaptureService.DoneHotkeyId or global::ClipNest.App.Capture.ScrollCaptureService.CancelHotkeyId) Scroll.OnHotkey(id);
         else if (id is global::ClipNest.App.Capture.GifRecorder.StopHotkeyId or global::ClipNest.App.Capture.GifRecorder.CancelHotkeyId) Recorder.OnHotkey(id);
     }
@@ -769,6 +775,12 @@ public sealed class AppHost : IDisposable
         [
             new TrayMenuItem(Loc.Format("Tray_Open", Settings.PanelHotkey), ShowPanel),
             new TrayMenuItem(Loc.Format("Tray_Screenshot", Settings.CaptureHotkey), () => StartCapture(TimeSpan.FromMilliseconds(250))),
+            new TrayMenuItem(Loc.Get("Tray_DelayedScreenshot"), Children:
+            [
+                new TrayMenuItem(Loc.Format("Tray_DelaySeconds", 3), () => Capture.StartDelayed(3)),
+                new TrayMenuItem(Loc.Format("Tray_DelaySeconds", 5), () => Capture.StartDelayed(5)),
+                new TrayMenuItem(Loc.Format("Tray_DelaySeconds", 10), () => Capture.StartDelayed(10)),
+            ]),
             new TrayMenuItem(Loc.Get("Tray_Pins"), Children:
             [
                 new TrayMenuItem(Loc.Format("Tray_PinClipboard", Settings.PinHotkey), Pins.PinClipboard),

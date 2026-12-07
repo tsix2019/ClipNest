@@ -101,14 +101,14 @@ DOTNET_ROOT='Y:\devtools\dotnet' src/ClipNest.App/bin/x64/Release/net10.0-window
 
 | 决定 | 原因 |
 |---|---|
-| 默认快捷键用 `Ctrl+Shift+V`，Paste Stack 用 `Ctrl+Shift+C` | `Win+V` 被系统剪贴板历史占用；这两个和 Paste 的 Shift+Cmd+V / Shift+Cmd+C 对应 |
+| 默认快捷键用 `Ctrl+Shift+V`，Paste Stack 用 `Ctrl+Shift+C` | `Win+V` 被系统剪贴板历史占用；V 对应粘贴、C 对应复制，好记 |
 | 数据库用 Windows 自带的 `winsqlite3.dll` | 零依赖、零体积；系统自带版本是 3.51，支持 FTS5 trigram |
 | 多语言用嵌入式 JSON 字符串表，不用 .resw/MRT | 不打包分发的 WinUI 应用里 MRT 的语言覆盖不可靠；JSON 对翻译贡献者更友好，也兼容 AOT |
 | Windows App SDK 只引用 WinUI、Foundation、InteractiveExperiences 三个组件包 | 完整元包会拉进 AI / ML / Widgets，体积大、下载多 |
 | 发布版用 Native AOT + 自包含，只在 CI 构建 | 本地 AOT 需要额外下载约 200 MB 的包，你的网络流量贵 |
 | 录屏时隐藏、忽略敏感内容默认开启；开机启动默认开启（引导页里可以关） | 隐私优先 |
-| 粘贴后被粘贴的条目移到最前 | 与 Paste 的行为一致 |
-| 卡片头部颜色取来源 App 图标的主色，并自动调到满足 4.5:1 的文字对比度 | 调研结论倾向于 Paste 就是按来源 App 着色 |
+| 粘贴后被粘贴的条目移到最前 | 最近用过的内容最常再用 |
+| 卡片头部颜色取来源 App 图标的主色，并自动调到满足 4.5:1 的文字对比度 | 一眼就能看出内容来自哪个应用 |
 | 采用 MIT 许可证，仓库公开 | 2026-10-21 按你的要求开源 |
 | 加了调试用环境变量：`CLIPNEST_DATA`（换数据目录）、`CLIPNEST_SNAPSHOT`（渲染截图后退出）；加了启动参数 `--toggle` | 用于测试和 CI；`--toggle` 也可以绑定到其他快捷工具 |
 

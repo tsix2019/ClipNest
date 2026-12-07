@@ -364,5 +364,9 @@
   "Capture_Scroll": "Scrolling screenshot",
   "Scroll_Status": "Scrolling: {0} px so far · Enter done · Esc cancel",
   "Scroll_Done": "Done",
-  "Scroll_Cancel": "Cancel"
+  "Scroll_Cancel": "Cancel",
+  "Capture_Record": "Record GIF",
+  "Record_Status": "Recording {0} · Enter stop · Esc cancel",
+  "Record_Stop": "Stop",
+  "Record_Saved": "GIF saved and copied"
 }

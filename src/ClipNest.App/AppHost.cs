@@ -83,6 +83,7 @@ public sealed class AppHost : IDisposable
     internal Capture.PinManager Pins { get; private set; } = null!;
     internal Ai.AiService Ai { get; private set; } = null!;
     internal Capture.ScrollCaptureService Scroll { get; private set; } = null!;
+    internal Capture.GifRecorder Recorder { get; private set; } = null!;
 
     public bool IsPaused => Monitor.Paused;
     public DateTimeOffset? PausedUntil { get; private set; }
@@ -147,6 +148,7 @@ public sealed class AppHost : IDisposable
         Pins = new Capture.PinManager(this);
         Ai = new Ai.AiService(this);
         Scroll = new Capture.ScrollCaptureService(this);
+        Recorder = new Capture.GifRecorder(this);
 
         var failed = RegisterHotkeys();
         ApplyWinV();
@@ -270,6 +272,7 @@ public sealed class AppHost : IDisposable
         else if (id == PinHotkeyId) Pins.PinClipboard();
         else if (id == PinClickThroughHotkeyId) Pins.ToggleClickThrough();
         else if (id is Capture.ScrollCaptureService.DoneHotkeyId or Capture.ScrollCaptureService.CancelHotkeyId) Scroll.OnHotkey(id);
+        else if (id is Capture.GifRecorder.StopHotkeyId or Capture.GifRecorder.CancelHotkeyId) Recorder.OnHotkey(id);
     }
 
     // ---------- capture ----------
@@ -843,6 +846,7 @@ public sealed class AppHost : IDisposable
     {
         Stack?.Dispose();
         Scroll?.Cancel();
+        Recorder?.Cancel();
         Ai?.Dispose();
         _winV?.Dispose();
         Enricher?.Dispose();

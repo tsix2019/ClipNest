@@ -87,6 +87,9 @@ internal sealed class CaptureService(AppHost host) : ICaptureOutput
             case CaptureAction.Ask:
                 host.Ai.Ask(new PinImage(image.Bgra, image.Width, image.Height));
                 return true;
+            case CaptureAction.Record:
+                host.Recorder.Start(image.ScreenRect);
+                return true;
             case CaptureAction.Scroll:
                 host.Scroll.Start(image.ScreenRect);
                 return true;

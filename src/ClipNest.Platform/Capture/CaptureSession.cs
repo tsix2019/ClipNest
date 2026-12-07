@@ -14,6 +14,7 @@ public enum CaptureAction
     Ask,
     Translate,
     Scroll,
+    Record,
 }
 
 /// <summary>What happens to a screenshot (clipboard, file, history, pin). Implemented by the app.</summary>
@@ -931,6 +932,9 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
                 return;
             case ToolbarCommand.Scroll:
                 Finish(CaptureAction.Scroll);
+                return;
+            case ToolbarCommand.Record:
+                Finish(CaptureAction.Record);
                 return;
             case ToolbarCommand.Save:
                 Finish(CaptureAction.Save);

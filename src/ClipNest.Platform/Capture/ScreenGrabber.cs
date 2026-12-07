@@ -54,7 +54,8 @@ public static unsafe class ScreenGrabber
         }
     }
 
-    private static void DrawCursor(nint hdc, RectI bounds)
+    /// <summary>Draws the mouse pointer onto a grab of <paramref name="bounds"/>.</summary>
+    internal static void DrawCursor(nint hdc, RectI bounds)
     {
         var info = new CURSORINFO { cbSize = (uint)sizeof(CURSORINFO) };
         if (!GetCursorInfo(ref info) || (info.flags & CURSOR_SHOWING) == 0 || info.hCursor == 0) return;

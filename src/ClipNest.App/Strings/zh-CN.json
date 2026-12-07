@@ -364,5 +364,9 @@
   "Capture_Scroll": "滚动截图",
   "Scroll_Status": "滚动截图：已拼接 {0} 像素 · Enter 完成 · Esc 取消",
   "Scroll_Done": "完成",
-  "Scroll_Cancel": "取消"
+  "Scroll_Cancel": "取消",
+  "Capture_Record": "录制 GIF",
+  "Record_Status": "录制中 {0} · Enter 停止 · Esc 取消",
+  "Record_Stop": "停止",
+  "Record_Saved": "GIF 已保存并复制"
 }

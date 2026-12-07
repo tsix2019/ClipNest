@@ -113,6 +113,12 @@
                         <views:SettingRow Header="{l:Tr Key=Settings_CaptureHotkey}" Description="{l:Tr Key=Settings_CaptureHotkeyDesc}" Glyph="&#xE722;">
                             <views:HotkeyBox x:Name="CaptureHotkeyBox" />
                         </views:SettingRow>
+                        <views:SettingRow Header="{l:Tr Key=Settings_PinHotkey}" Description="{l:Tr Key=Settings_PinHotkeyDesc}" Glyph="&#xE718;">
+                            <views:HotkeyBox x:Name="PinHotkeyBox" />
+                        </views:SettingRow>
+                        <views:SettingRow Header="{l:Tr Key=Settings_PinClickThroughHotkey}" Description="{l:Tr Key=Settings_PinClickThroughHotkeyDesc}" Glyph="&#xE7C9;">
+                            <views:HotkeyBox x:Name="PinClickThroughHotkeyBox" />
+                        </views:SettingRow>
 
                         <views:SettingRow Header="{l:Tr Key=Settings_WinV}" Description="{l:Tr Key=Settings_WinVDesc}" Glyph="&#xE77F;">
                             <ToggleSwitch x:Name="WinVToggle" Toggled="WinVToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />

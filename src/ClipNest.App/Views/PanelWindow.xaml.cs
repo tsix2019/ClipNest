@@ -951,6 +951,11 @@ public sealed partial class PanelWindow : Window
         if (cards.Count == 1)
         {
             menu.Items.Add(Item("Menu_Preview", "\uE8A1", () => PreviewWindow.Toggle(_host, first.Item, this), "Space"));
+            menu.Items.Add(Item("Menu_PinToScreen", "\uE8A7", () =>
+            {
+                HideNow();
+                _host.Pins.PinItem(first.Item);
+            }));
             if (first.Kind is ClipKind.Text or ClipKind.RichText or ClipKind.Link or ClipKind.Color)
                 menu.Items.Add(Item("Menu_Edit", "\uE70F", () => EditWindow.Open(_host, first.Item, this), "Ctrl+E"));
             menu.Items.Add(Item("Menu_Rename", "\uE8AC", () => ShowRenameFlyout(first), "Ctrl+R"));

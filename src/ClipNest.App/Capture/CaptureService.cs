@@ -3,7 +3,6 @@ using ClipNest.Core;
 using ClipNest.Core.Capture;
 using ClipNest.Platform;
 using ClipNest.Platform.Capture;
-using Microsoft.UI.Dispatching;
 
 namespace ClipNest.App.Capture;
 
@@ -12,7 +11,6 @@ internal sealed class CaptureService(AppHost host) : ICaptureOutput
 {
     private readonly RegionHistory _history = new(20);
     private CaptureSession? _session;
-    private DispatcherQueueTimer? _trimTimer;
 
     public bool IsOpen => _session is not null;
 
@@ -55,11 +53,12 @@ internal sealed class CaptureService(AppHost host) : ICaptureOutput
 
     private CaptureSession Open(Frame frame, WindowDetector? windows, IReadOnlyList<MonitorInfo> monitors, bool show)
     {
-        _trimTimer?.Stop();
         var options = new CaptureOptions
         {
             ShowMagnifier = host.Settings.ShowMagnifier,
-            PinEnabled = false,
+            PinEnabled = true,
+            Recognize = host.Pins.RecognizeAsync,
+            LooksSecret = SecretDetector.LooksSecret,
             Text = Loc.Get,
         };
         _session = new CaptureSession(frame, windows, monitors, this, options, _history);
@@ -80,7 +79,10 @@ internal sealed class CaptureService(AppHost host) : ICaptureOutput
                 _ = QuickSaveAsync(image);
                 return true;
             case CaptureAction.Save:
-                return SaveAs(image, owner);
+                return SaveAs(image, owner?.Handle ?? 0, owner is null ? null : owner.ShowError);
+            case CaptureAction.Pin:
+                host.Pins.PinCapture(image);
+                return true;
             default:
                 return true;
         }
@@ -91,19 +93,7 @@ internal sealed class CaptureService(AppHost host) : ICaptureOutput
     public void Closed()
     {
         _session = null;
-        // The frame buffers are large: give the memory back once things settle.
-        _trimTimer ??= host.UI.CreateTimer();
-        _trimTimer.Interval = TimeSpan.FromSeconds(3);
-        _trimTimer.IsRepeating = false;
-        _trimTimer.Tick -= OnTrim;
-        _trimTimer.Tick += OnTrim;
-        _trimTimer.Start();
-    }
-
-    private void OnTrim(DispatcherQueueTimer sender, object args)
-    {
-        if (_session is not null || host.Panel.IsShown) return;
-        MemoryTrimmer.Trim();
+        host.ScheduleTrim(); // the frame buffers are large
     }
 
     // ---------- outputs ----------
@@ -139,7 +129,9 @@ internal sealed class CaptureService(AppHost host) : ICaptureOutput
         }
     }
 
-    private bool SaveAs(CaptureImage image, OverlayWindow? owner)
+    /// <summary>Save As dialog owned by <paramref name="owner"/>; false when cancelled or failed.</summary>
+    /// <param name="showError">Shows a failure (null: a tray notification).</param>
+    public bool SaveAs(CaptureImage image, nint owner, Action<string>? showError)
     {
         var folder = Folder;
         try
@@ -151,7 +143,7 @@ internal sealed class CaptureService(AppHost host) : ICaptureOutput
             folder = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
         }
         var filterIndex = Jpeg ? 2 : 1;
-        var path = FileDialogs.SaveFile(owner?.Handle ?? 0, folder, FileName(Jpeg ? ".jpg" : ".png"),
+        var path = FileDialogs.SaveFile(owner, folder, FileName(Jpeg ? ".jpg" : ".png"),
             [("PNG", "*.png"), ("JPEG", "*.jpg")], Jpeg ? "jpg" : "png", ref filterIndex);
         if (path is null) return false;
         try
@@ -164,7 +156,9 @@ internal sealed class CaptureService(AppHost host) : ICaptureOutput
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Log.Error("Capture: save", e);
-            owner?.ShowError(Loc.Format("Capture_SaveFailedDetail", e.Message));
+            var message = Loc.Format("Capture_SaveFailedDetail", e.Message);
+            if (showError is not null) showError(message);
+            else host.Tray.ShowNotification(Loc.Get("Capture_SaveFailed"), message);
             return false;
         }
     }

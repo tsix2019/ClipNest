@@ -5,6 +5,7 @@ namespace ClipNest.Platform.Capture;
 public enum ToolbarCommand
 {
     Tool,
+    Redact,
     Undo,
     Redo,
     Pin,
@@ -41,6 +42,7 @@ public sealed class OverlayToolbar
         new(ToolbarCommand.Tool, ShapeKind.Step, "", "Capture_Step", "Ctrl+8"),
         new(ToolbarCommand.Tool, ShapeKind.Mosaic, "", "Capture_Mosaic", "Ctrl+9"),
         new(ToolbarCommand.Tool, ShapeKind.Blur, "", "Capture_Blur", "Ctrl+0"),
+        new(ToolbarCommand.Redact, null, "", "Capture_Redact", ""),
         new(ToolbarCommand.Undo, null, "", "Capture_Undo", "Ctrl+Z"),
         new(ToolbarCommand.Redo, null, "", "Capture_Redo", "Ctrl+Y"),
         new(ToolbarCommand.Pin, null, "", "Capture_Pin", "Ctrl+T"),
@@ -50,7 +52,7 @@ public sealed class OverlayToolbar
     ];
 
     /// <summary>Indexes after which a separator is drawn.</summary>
-    private static readonly int[] SeparatorsAfter = [9, 11];
+    private static readonly int[] SeparatorsAfter = [10, 12];
 
     private const uint Background = 0xF2202124;
     private const uint Border = 0x40FFFFFF;
@@ -143,7 +145,7 @@ public sealed class OverlayToolbar
     /// <summary>Everything the toolbar may draw, including a tooltip above it.</summary>
     public RectI DrawBounds => Bounds.IsEmpty ? default : Bounds.Union(StyleBounds).Inflate(S(4)).Union(new RectI(Bounds.X - S(120), Bounds.Y - S(40), Bounds.Width + S(240), S(40)));
 
-    public void Draw(Painter p, ShapeKind? activeTool, bool canUndo, bool canRedo, bool pinEnabled, ToolbarItem? hover,
+    public void Draw(Painter p, ShapeKind? activeTool, Func<ToolbarCommand, bool> isEnabled, ToolbarItem? hover,
         ShapeKind? styleKind, int sizeIndex, uint color, Func<string, string> text)
     {
         if (Bounds.IsEmpty) return;
@@ -153,13 +155,7 @@ public sealed class OverlayToolbar
         for (var i = 0; i < _buttons.Count; i++)
         {
             var (item, r) = _buttons[i];
-            var enabled = item.Command switch
-            {
-                ToolbarCommand.Undo => canUndo,
-                ToolbarCommand.Redo => canRedo,
-                ToolbarCommand.Pin => pinEnabled,
-                _ => true,
-            };
+            var enabled = isEnabled(item.Command);
             var active = item.Command == ToolbarCommand.Tool && item.Tool == activeTool;
             if (active) p.RoundRect(r.X + S(2), r.Y + S(2), r.Width - S(4), r.Height - S(4), S(6), Accent);
             else if (enabled && ReferenceEquals(item, hover)) p.RoundRect(r.X + S(2), r.Y + S(2), r.Width - S(4), r.Height - S(4), S(6), HoverFill);
@@ -219,7 +215,7 @@ public sealed class OverlayToolbar
         if (hover is not null)
         {
             var r = _buttons.First(b => ReferenceEquals(b.Item, hover)).Rect;
-            var label = $"{text(hover.TextKey)}  {hover.Shortcut}";
+            var label = hover.Shortcut.Length > 0 ? $"{text(hover.TextKey)}  {hover.Shortcut}" : text(hover.TextKey);
             var size = S(12);
             var (tw, th) = p.Measure(label, size);
             float w = tw + S(16), h = th + S(8);

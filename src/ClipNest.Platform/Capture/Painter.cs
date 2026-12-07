@@ -227,6 +227,26 @@ public sealed unsafe class Painter : IDisposable
         Text(text, box.X + (box.Width - w) / 2, box.Y + (box.Height - h) / 2, sizePx, argb, bold, family);
     }
 
+    /// <summary>Draws text wrapped inside <paramref name="box"/>.</summary>
+    public void TextWrapped(string text, RectF box, int sizePx, uint argb, string family = TextFamily)
+    {
+        if (text.Length == 0) return;
+        var brush = Brush(argb);
+        fixed (char* t = text) GdipDrawString(_graphics, t, text.Length, Font(family, sizePx, false), in box, _format, brush);
+        GdipDeleteBrush(brush);
+    }
+
+    /// <summary>Size of <paramref name="text"/> wrapped at <paramref name="maxWidth"/>.</summary>
+    public (float Width, float Height) MeasureWrapped(string text, int sizePx, float maxWidth, string family = TextFamily)
+    {
+        if (text.Length == 0) text = " ";
+        var layout = new RectF(0, 0, maxWidth, 0);
+        RectF bounds;
+        fixed (char* t = text)
+            GdipMeasureString(_graphics, t, text.Length, Font(family, sizePx, false), in layout, _format, out bounds, out _, out _);
+        return (bounds.Width, bounds.Height);
+    }
+
     public (float Width, float Height) Measure(string text, int sizePx, bool bold = false, string family = TextFamily)
     {
         if (text.Length == 0) text = " ";

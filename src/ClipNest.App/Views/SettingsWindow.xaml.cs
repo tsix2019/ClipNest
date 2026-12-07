@@ -41,6 +41,9 @@ public sealed partial class SettingsWindow : Window
         PanelHotkeyBox.GestureChanged += PanelHotkeyBox_GestureChanged;
         StackHotkeyBox.GestureChanged += StackHotkeyBox_GestureChanged;
         CaptureHotkeyBox.GestureChanged += CaptureHotkeyBox_GestureChanged;
+        PinHotkeyBox.GestureChanged += (_, g) => ApplyHotkey(PinHotkeyBox, g, () => _host.Settings.PinHotkey, v => _host.Settings.PinHotkey = v);
+        PinClickThroughHotkeyBox.GestureChanged += (_, g) =>
+            ApplyHotkey(PinClickThroughHotkeyBox, g, () => _host.Settings.PinClickThroughHotkey, v => _host.Settings.PinClickThroughHotkey = v);
         HotkeyBox.RecordingChanged += OnHotkeyRecording;
         host.PauseChanged += SyncPause;
         ThemeManager.Changed += RefreshIgnoredApps; // rows use code-built brushes
@@ -110,6 +113,10 @@ public sealed partial class SettingsWindow : Window
         AdminToggle.IsEnabled = AppHost.CanRunAsAdmin;
         HotkeyGesture.TryParse(s.CaptureHotkey, out var capture);
         CaptureHotkeyBox.Gesture = capture;
+        HotkeyGesture.TryParse(s.PinHotkey, out var pinKey);
+        PinHotkeyBox.Gesture = pinKey;
+        HotkeyGesture.TryParse(s.PinClickThroughHotkey, out var clickThrough);
+        PinClickThroughHotkeyBox.Gesture = clickThrough;
         ShowScreenshotFolder();
         ScreenshotFormatBox.SelectedIndex = string.Equals(s.ScreenshotFormat, "jpg", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
         ScreenshotHistoryToggle.IsOn = s.ScreenshotsToHistory;
@@ -298,6 +305,8 @@ public sealed partial class SettingsWindow : Window
             _host.Hotkeys.Unregister(AppHost.PanelHotkeyId);
             _host.Hotkeys.Unregister(AppHost.StackHotkeyId);
             _host.Hotkeys.Unregister(AppHost.CaptureHotkeyId);
+            _host.Hotkeys.Unregister(AppHost.PinHotkeyId);
+            _host.Hotkeys.Unregister(AppHost.PinClickThroughHotkeyId);
         }
         else
         {
@@ -310,6 +319,8 @@ public sealed partial class SettingsWindow : Window
         PanelHotkeyBox.CancelRecording();
         StackHotkeyBox.CancelRecording();
         CaptureHotkeyBox.CancelRecording();
+        PinHotkeyBox.CancelRecording();
+        PinClickThroughHotkeyBox.CancelRecording();
     }
 
     private void CaptureHotkeyBox_GestureChanged(object? sender, HotkeyGesture gesture) =>
@@ -365,6 +376,8 @@ public sealed partial class SettingsWindow : Window
         _host.Settings.PanelHotkey = defaults.PanelHotkey;
         _host.Settings.StackHotkey = defaults.StackHotkey;
         _host.Settings.CaptureHotkey = defaults.CaptureHotkey;
+        _host.Settings.PinHotkey = defaults.PinHotkey;
+        _host.Settings.PinClickThroughHotkey = defaults.PinClickThroughHotkey;
         Save();
         HotkeyGesture.TryParse(defaults.PanelHotkey, out var panel);
         HotkeyGesture.TryParse(defaults.StackHotkey, out var stack);
@@ -372,6 +385,9 @@ public sealed partial class SettingsWindow : Window
         PanelHotkeyBox.Gesture = panel;
         StackHotkeyBox.Gesture = stack;
         CaptureHotkeyBox.Gesture = capture;
+        HotkeyGesture.TryParse(defaults.PinHotkey, out var pinKey);
+        PinHotkeyBox.Gesture = pinKey;
+        PinClickThroughHotkeyBox.Gesture = default;
         HotkeyError.IsOpen = _host.RegisterHotkeys().Count > 0;
     }
 

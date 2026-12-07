@@ -215,6 +215,20 @@ public sealed class AnnotationDocument
         Commit([.. _shapes, shape]);
     }
 
+    /// <summary>Adds several shapes as one undo step (auto-redact).</summary>
+    public void AddRange(IEnumerable<Shape> shapes)
+    {
+        var added = shapes.ToList();
+        if (added.Count == 0) return;
+        var next = new List<Shape>(_shapes);
+        foreach (var s in added)
+        {
+            if (s.Kind == ShapeKind.Step) s.Number = next.Where(x => x.Kind == ShapeKind.Step).Select(x => x.Number).DefaultIfEmpty(0).Max() + 1;
+            next.Add(s);
+        }
+        Commit(next);
+    }
+
     /// <summary>Removes a shape; later step numbers move down by one.</summary>
     public void Remove(Shape shape)
     {

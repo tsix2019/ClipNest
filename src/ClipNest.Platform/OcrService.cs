@@ -42,6 +42,37 @@ public sealed partial class OcrService
         return string.Join('\n', lines);
     }
 
+    /// <summary>
+    /// Recognizes text with word positions (image pixels). Small screenshots are enlarged first: the engine misses
+    /// text under about 10 px tall, which is common at 100% scaling.
+    /// </summary>
+    public async Task<IReadOnlyList<Core.Capture.OcrLine>> RecognizeLinesAsync(byte[] bgra, int width, int height)
+    {
+        if (_engine is null || width <= 0 || height <= 0) return [];
+        var max = (int)OcrEngine.MaxImageDimension;
+        double scale = Math.Max(width, height) * 2 <= max ? 2 : Math.Min(1.0, (double)max / Math.Max(width, height));
+        int w = Math.Max(1, (int)Math.Round(width * scale)), h = Math.Max(1, (int)Math.Round(height * scale));
+        var pixels = scale == 1 ? bgra : Core.Capture.ImageOps.Resize(bgra, width, height, w, h);
+
+        using var bitmap = SoftwareBitmap.CreateCopyFromBuffer(pixels.AsBuffer(), BitmapPixelFormat.Bgra8, w, h, BitmapAlphaMode.Premultiplied);
+        var result = await _engine.RecognizeAsync(bitmap);
+        var lines = new List<Core.Capture.OcrLine>();
+        foreach (var line in result.Lines)
+        {
+            var words = new List<Core.Capture.OcrWord>();
+            foreach (var word in line.Words)
+            {
+                var r = word.BoundingRect;
+                var box = new Core.Capture.RectI(
+                    (int)Math.Floor(r.X / scale), (int)Math.Floor(r.Y / scale),
+                    Math.Max(1, (int)Math.Ceiling(r.Width / scale)), Math.Max(1, (int)Math.Ceiling(r.Height / scale)));
+                words.Add(new Core.Capture.OcrWord(word.Text, box));
+            }
+            if (words.Count > 0) lines.Add(new Core.Capture.OcrLine(words));
+        }
+        return lines;
+    }
+
     /// <summary>The engine separates CJK characters with spaces; remove them so "剪贴板" is searchable.</summary>
     internal static string JoinCjk(string text) => CjkSpaces().Replace(text.Trim(), "");
 

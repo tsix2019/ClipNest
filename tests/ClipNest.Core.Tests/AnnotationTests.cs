@@ -82,6 +82,21 @@ public class AnnotationDocumentTests
     }
 
     [Fact]
+    public void AddRange_is_one_undo_step()
+    {
+        var doc = new AnnotationDocument();
+        doc.Add(Rect(0, 0, 5, 5));
+        doc.AddRange([Rect(10, 10, 5, 5), Rect(20, 20, 5, 5), Step(1, 1)]);
+        Assert.Equal(4, doc.Shapes.Count);
+        Assert.Equal(1, doc.Shapes[3].Number);
+        doc.Undo();
+        Assert.Single(doc.Shapes);
+        doc.AddRange([]); // nothing to add: no new undo step
+        Assert.Single(doc.Shapes);
+        Assert.True(doc.CanRedo);
+    }
+
+    [Fact]
     public void Clear_is_one_undo_step()
     {
         var doc = new AnnotationDocument();

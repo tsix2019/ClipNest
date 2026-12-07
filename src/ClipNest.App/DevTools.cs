@@ -102,6 +102,14 @@ internal static class DevTools
         real.Close();
         await Task.Delay(300);
 
+        // Second open, as after the startup warm-up: this is the time users see.
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        host.Capture.Start();
+        var warmMs = watch.ElapsedMilliseconds;
+        Platform.Log.Info($"Capture warm open: {warmMs} ms");
+        host.Capture.SessionForTests?.Close();
+        await Task.Delay(300);
+
         const int fw = 1280, fh = 720;
         var px = new byte[fw * fh * 4];
         for (var y = 0; y < fh; y++)
@@ -136,6 +144,12 @@ internal static class DevTools
         Save(host, image.Bgra, (image.Width, image.Height), Path.Combine(outDir, "capture-export.png"));
         var shapes = session.Document.Shapes.Count;
         session.Close();
+
+        host.Pins.PinCapture(image);
+        await Task.Delay(1500); // OCR and QR run in the background
+        var pinned = host.Pins.Count;
+        host.Pins.CloseAll();
+        if (pinned != 1) return $"pin count is {pinned}, expected 1";
         if (image.Width != 640 || image.Height != 400) return $"capture export is {image.Width}×{image.Height}, expected 640×400";
         if (shapes != 5) return $"capture session has {shapes} shapes, expected 5";
         return null;

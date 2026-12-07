@@ -67,6 +67,26 @@ internal static unsafe partial class User32
     [LibraryImport(Lib)] public static partial nint SetActiveWindow(nint hwnd);
     [LibraryImport(Lib)] public static partial uint GetDoubleClickTime();
     [LibraryImport(Lib)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool SetCursorPos(int x, int y);
+
+    // ---- pin windows ----
+    public const uint CS_DROPSHADOW = 0x00020000;
+    public const uint LWA_ALPHA = 0x2;
+    public const uint TME_LEAVE = 0x2;
+    public const uint WM_MOUSELEAVE = 0x02A3, WM_NCLBUTTONDOWN = 0x00A1, WM_MBUTTONUP = 0x0208;
+    public const nint HTCAPTION = 2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct TRACKMOUSEEVENT
+    {
+        public uint cbSize;
+        public uint dwFlags;
+        public nint hwndTrack;
+        public uint dwHoverTime;
+    }
+
+    [LibraryImport(Lib)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool SetLayeredWindowAttributes(nint hwnd, uint key, byte alpha, uint flags);
+    [LibraryImport(Lib)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool TrackMouseEvent(ref TRACKMOUSEEVENT tme);
+    [LibraryImport(Lib)] public static partial nint SendMessageW(nint hwnd, uint msg, nint wParam, nint lParam);
     [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf16)] public static partial int MessageBoxW(nint hwnd, string text, string caption, uint type);
 }
 

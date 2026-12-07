@@ -10,6 +10,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\ClipNest.Core\ClipNest.Core.csproj" />
+    <!-- QR code decoding for pinned screenshots (Apache-2.0). -->
+    <PackageReference Include="ZXing.Net" Version="0.16.10" />
     <InternalsVisibleTo Include="ClipNest.Platform.Tests" />
   </ItemGroup>
 </Project>

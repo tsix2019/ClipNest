@@ -1,0 +1,68 @@
+using ClipNest.Core.Launcher;
+using ClipNest.Data;
+using ClipNest.Platform.Files;
+
+namespace ClipNest.App.Launcher.Sources;
+
+/// <summary>Files and folders: Everything when it runs (and is enabled), otherwise ClipNest's own index.</summary>
+internal sealed class FileSource(AppHost host) : ILauncherSource, IDisposable
+{
+    private static readonly TimeSpan EverythingTimeout = TimeSpan.FromMilliseconds(200);
+    private EverythingClient? _everything;
+
+    public string Id => "files";
+
+    /// <summary>Whether the last search could use Everything (null = not tried yet). Shown in settings.</summary>
+    public bool? EverythingRunning { get; private set; }
+
+    public bool Handles(LauncherMode mode) => mode is LauncherMode.All or LauncherMode.Files;
+
+    public async Task<IReadOnlyList<LauncherItem>> SearchAsync(LauncherQuery query, int limit, CancellationToken ct)
+    {
+        var terms = query.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var filesMode = query.Mode == LauncherMode.Files;
+        if (!filesMode && query.Text.Length < 2) return []; // short input: apps and commands only
+        if (filesMode && terms.Length == 0 && query.Kind == FileKindFilter.Any && query.Since is null) return [];
+        var max = filesMode ? Math.Max(limit, 50) : 20;
+
+        List<(string Path, bool IsDir)>? found = null;
+        if (host.Settings.UseEverything)
+        {
+            _everything ??= new EverythingClient(host.Messages);
+            var results = await _everything.SearchAsync(EverythingClient.BuildSearch(terms, query.Kind, query.Since), max, EverythingTimeout, ct);
+            EverythingRunning = results is not null;
+            found = results?.Select(r => (r.Path, r.IsDirectory)).ToList();
+        }
+        if (found is null)
+        {
+            var rows = await Task.Run(() => host.Repository.SearchFiles(new FileSearch(terms, query.Kind, query.Since, 200)), ct);
+            found = rows.Select(r => (r.Path, r.IsDirectory)).ToList();
+        }
+
+        var items = new List<LauncherItem>(found.Count);
+        foreach (var (path, isDir) in found)
+        {
+            var name = Path.GetFileName(path.TrimEnd('\\'));
+            if (name.Length == 0) name = path;
+            var match = Matcher.Match(query.Text, new MatchTarget(name));
+            var band = filesMode ? 50 : isDir ? -8 : -10;
+            items.Add(new LauncherItem
+            {
+                Key = "file:" + path.ToLowerInvariant(),
+                Kind = isDir ? LauncherItemKind.Folder : LauncherItemKind.File,
+                Title = name,
+                Subtitle = Path.GetDirectoryName(path) ?? "",
+                Glyph = isDir ? "\uE8B7" : "\uE8A5",
+                Score = (match?.Score ?? 0) + band,
+                Highlights = match?.Positions ?? [],
+                Path = path,
+            });
+        }
+        return items.OrderByDescending(i => i.Score).Take(max).ToList();
+    }
+
+    public IReadOnlyList<LauncherAction> Actions(LauncherItem item) =>
+        LauncherActions.ForPath(host, item.Path!, item.Kind == LauncherItemKind.Folder);
+
+    public void Dispose() => _everything?.Dispose();
+}

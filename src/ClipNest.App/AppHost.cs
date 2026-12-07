@@ -32,6 +32,7 @@ public sealed class AppHost : IDisposable
     private DispatcherQueueTimer? _maintenanceTimer;
     private DispatcherQueueTimer? _resumeTimer;
     private DispatcherQueueTimer? _backfillTimer;
+    private DispatcherQueueTimer? _indexTimer;
     private DispatcherQueueTimer? _startupTrimTimer;
     private nint _trayIcon;
     private SettingsWindow? _settingsWindow;
@@ -91,6 +92,7 @@ public sealed class AppHost : IDisposable
     internal Platform.Shell.StaThread Shell { get; private set; } = null!;
     internal Launcher.DialogJumpService DialogJump { get; private set; } = null!;
     internal Launcher.LauncherService Launcher { get; private set; } = null!;
+    internal Launcher.FileIndexer FileIndex { get; private set; } = null!;
 
     public bool IsPaused => Monitor.Paused;
     public DateTimeOffset? PausedUntil { get; private set; }
@@ -159,6 +161,7 @@ public sealed class AppHost : IDisposable
         Shell = new Platform.Shell.StaThread("Shell");
         DialogJump = new Launcher.DialogJumpService(this);
         Launcher = new Launcher.LauncherService(this);
+        FileIndex = new Launcher.FileIndexer(this);
         Injector.ForegroundChanged += DialogJump.OnForegroundChanged;
 
         var failed = RegisterHotkeys();
@@ -193,6 +196,14 @@ public sealed class AppHost : IDisposable
         backfill.IsRepeating = false;
         backfill.Tick += (_, _) => Enricher.Backfill();
         backfill.Start();
+
+        // Index files once startup has settled.
+        _indexTimer = UI.CreateTimer();
+        var index = _indexTimer;
+        index.Interval = TimeSpan.FromMinutes(2);
+        index.IsRepeating = false;
+        index.Tick += (_, _) => FileIndex.Restart();
+        index.Start();
 
         // Startup touched a lot of code once; give those pages back while we sit in the tray.
         _startupTrimTimer = UI.CreateTimer();
@@ -941,6 +952,8 @@ public sealed class AppHost : IDisposable
     {
         _doubleCtrl?.Dispose();
         _launcherWindow?.Close();
+        _indexTimer?.Stop();
+        FileIndex?.Dispose();
         Launcher?.Dispose();
         DialogJump?.Dispose();
         Shell?.Dispose();

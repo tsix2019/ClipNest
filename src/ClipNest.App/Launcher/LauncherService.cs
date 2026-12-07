@@ -22,12 +22,15 @@ internal sealed class LauncherService : IDisposable
         _host = host;
         _icons = new ShellIcons(Path.Combine(host.DataDirectory, "icons"), host.Images);
         Apps = new AppSource(host);
-        Sources = [Apps, new CommandSource(host), new CalculatorSource(host), new ClipSource(host), new WebSearchSource(host)];
+        Files = new FileSource(host);
+        Sources = [Apps, new CommandSource(host), new CalculatorSource(host), new ClipSource(host), Files, new WebSearchSource(host)];
     }
 
     public List<ILauncherSource> Sources { get; }
 
     public AppSource Apps { get; }
+
+    public FileSource Files { get; }
 
     /// <summary>The Open/Save dialog the launcher was opened over (0 = none). Set by the window.</summary>
     public nint DialogTarget { get; set; }

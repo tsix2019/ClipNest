@@ -262,18 +262,18 @@ public sealed class AppHost : IDisposable
 
     /// <summary>
     /// Runs a custom command. Text inserted for {query}/{clipboard} is quoted or URL-encoded so it stays data
-    /// (see <see cref="Core.Launcher.CustomCommand.TryExpandForLaunch"/>); cmd.exe/batch targets refuse unsafe text.
+    /// (see <see cref="Core.Launcher.CustomCommand.TryBuildLaunch"/>); cmd.exe/batch targets refuse unsafe text.
     /// </summary>
     public async Task RunCustomCommand(Core.Launcher.CustomCommand command, string query)
     {
         try
         {
-            var clipboard = command.Arguments.Contains("{clipboard}", StringComparison.Ordinal)
+            var clipboard = command.Arguments.Contains("{clipboard}", StringComparison.Ordinal) || command.Program.Contains("{clipboard}", StringComparison.Ordinal)
                 ? await Task.Run(() => Repository.Query(new Core.Abstractions.ClipQuery(SearchQuery.Empty, Limit: 1)).FirstOrDefault()?.Text ?? "")
                 : "";
-            if (!command.TryExpandForLaunch(query, clipboard, out var arguments))
+            if (!command.TryBuildLaunch(query, clipboard, out var target, out var arguments))
                 Tray.ShowNotification("ClipNest", Loc.Format("Launcher_CustomRefused", command.Name));
-            else if (!Platform.Shell.ShellLauncher.Open(command.Program, arguments))
+            else if (!Platform.Shell.ShellLauncher.Open(target, arguments))
                 Tray.ShowNotification("ClipNest", Loc.Format("Launcher_ActionFailed", command.Program));
         }
         catch (Exception e)

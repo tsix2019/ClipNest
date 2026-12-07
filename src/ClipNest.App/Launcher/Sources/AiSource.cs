@@ -28,7 +28,8 @@ internal sealed class AiSource(AppHost host) : ILauncherSource
         [
             new LauncherAction(Loc.Get("Launcher_AiAsk").Replace("{0}", "").Trim(), "\uE8F2", "Enter", () =>
             {
-                if (!host.Ai.EnsureConsent(0)) return Task.CompletedTask;
+                // The consent prompt is owned by the launcher, which must not hide while it is open.
+                if (!host.LauncherWindow.RunModal(owner => host.Ai.EnsureConsent(owner))) return Task.CompletedTask;
                 host.LauncherWindow.ShowAnswer(host.Ai.Client.StreamAsync(host.Ai.Endpoint, [ChatMessage.User(question)], CancellationToken.None));
                 return Task.CompletedTask;
             }) { KeepOpen = true },

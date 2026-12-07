@@ -53,6 +53,7 @@ public sealed partial class LauncherWindow : Window
     private CancellationTokenSource? _previewCts;
     private CancellationTokenSource? _answerCts;
     private string? _answer; // the finished AI answer; non-null only while it is on screen
+    private bool _modalOpen; // a dialog owned by the launcher is open: losing focus must not hide it
 
     public bool Expanded { get; private set; }
 
@@ -147,14 +148,14 @@ public sealed partial class LauncherWindow : Window
         // The foreground lock can refuse us the focus; then no Deactivated ever comes.
         host.Injector.ForegroundChanged += hwnd =>
         {
-            if (!_shown || hwnd == 0 || ProcessInfo.IsOwnWindow(hwnd)) return;
+            if (!_shown || _modalOpen || hwnd == 0 || ProcessInfo.IsOwnWindow(hwnd)) return;
             if (_sinceShow.ElapsedMilliseconds < 500) return; // focus may still settle (tray menu closing)
             HideNow();
         };
 
         Activated += (_, e) =>
         {
-            if (e.WindowActivationState == WindowActivationState.Deactivated && _shown) HideNow();
+            if (e.WindowActivationState == WindowActivationState.Deactivated && _shown && !_modalOpen) HideNow();
         };
     }
 
@@ -264,9 +265,35 @@ public sealed partial class LauncherWindow : Window
 
     // ---------- AI answer ----------
 
+    /// <summary>
+    /// Runs a blocking dialog owned by the launcher (it gets the window handle) without the launcher hiding itself
+    /// meanwhile; afterwards the launcher takes the focus back. False when the dialog said no or the launcher was closed.
+    /// </summary>
+    public bool RunModal(Func<nint, bool> dialog)
+    {
+        if (!_shown) return false;
+        _modalOpen = true;
+        bool result;
+        try
+        {
+            result = dialog(_hwnd);
+        }
+        finally
+        {
+            _modalOpen = false;
+        }
+        if (!_shown) return false;
+        _sinceShow.Restart(); // focus settles again after the dialog
+        Activate();
+        WindowStyler.BringToFront(_hwnd);
+        _box.Focus(FocusState.Programmatic);
+        return result;
+    }
+
     /// <summary>Shows a streamed AI answer in place of the results; Enter copies, Ctrl+Enter pastes, Esc closes.</summary>
     public void ShowAnswer(IAsyncEnumerable<string> chunks)
     {
+        if (!_shown) return; // closed meanwhile: nothing to stream into
         ClearAnswer(); // cancels a previous stream
         var cts = _answerCts = new CancellationTokenSource();
         CloseMenu();
@@ -315,8 +342,12 @@ public sealed partial class LauncherWindow : Window
     /// <summary>Stops a running stream and drops the answer; the footer returns to its normal text.</summary>
     private void ClearAnswer()
     {
-        _answerCts?.Cancel();
-        _answerCts = null;
+        if (_answerCts is { } running)
+        {
+            _answerCts = null;
+            running.Cancel();
+            running.Dispose();
+        }
         if (_answer is null) return;
         _answer = null;
         _footer.Text = Loc.Get("Launcher_Footer");
@@ -498,7 +529,7 @@ public sealed partial class LauncherWindow : Window
                 if (_selected < _menu.Count) Fire(RunAsync(_menuItem!, _menu[_selected]), "Launcher run");
                 break;
             case VirtualKey.Enter:
-                Fire(RunShortcutAsync(ctrl && shift ? "Ctrl+Shift+Enter" : ctrl ? "Ctrl+Enter" : "Enter"), "Launcher run");
+                Fire(RunShortcutAfterSearchAsync(ctrl && shift ? "Ctrl+Shift+Enter" : ctrl ? "Ctrl+Enter" : "Enter"), "Launcher run");
                 break;
             case VirtualKey.Right when _menu is null && _box.SelectionStart == _box.Text.Length && _box.SelectionLength == 0:
             case VirtualKey.O when ctrl && _menu is null:
@@ -559,6 +590,17 @@ public sealed partial class LauncherWindow : Window
         _menuItem = null;
         Render();
         UpdatePreview();
+    }
+
+    /// <summary>Enter right after typing: finish the pending (debounced) search first so the item that runs matches the text.</summary>
+    private async Task RunShortcutAfterSearchAsync(string shortcut)
+    {
+        if (_debounce.IsRunning)
+        {
+            _debounce.Stop();
+            await SearchAsync();
+        }
+        await RunShortcutAsync(shortcut);
     }
 
     private Task RunDefaultAsync() => RunShortcutAsync("Enter");

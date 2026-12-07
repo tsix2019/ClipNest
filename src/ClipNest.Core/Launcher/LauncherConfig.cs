@@ -38,19 +38,7 @@ public sealed class CustomCommand
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsValid => Name.Trim().Length > 0 && Program.Trim().Length > 0;
 
-    public string ExpandArguments(string query, string clipboard)
-    {
-        // Single pass so substituted text is never expanded again.
-        var sb = new System.Text.StringBuilder(Arguments.Length + query.Length + clipboard.Length);
-        var i = 0;
-        while (i < Arguments.Length)
-        {
-            if (string.CompareOrdinal(Arguments, i, "{query}", 0, 7) == 0) { sb.Append(query); i += 7; }
-            else if (string.CompareOrdinal(Arguments, i, "{clipboard}", 0, 11) == 0) { sb.Append(clipboard); i += 11; }
-            else sb.Append(Arguments[i++]);
-        }
-        return sb.ToString();
-    }
+    public string ExpandArguments(string query, string clipboard) => Substitute(Arguments, query, clipboard);
 
     /// <summary>A web address as the program: inserted text is URL-encoded instead of quoted.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -70,55 +58,104 @@ public sealed class CustomCommand
     }
 
     /// <summary>
-    /// Expands the arguments for launching: inserted {query}/{clipboard} text can never add arguments or shell syntax.
-    /// Web addresses get the text URL-encoded; otherwise it becomes exactly one argument (quoted per CommandLineToArgvW,
-    /// or escaped in place when the template already put the placeholder inside double quotes).
+    /// Builds what to launch. Inserted {query}/{clipboard} text can never add arguments or shell syntax:
+    /// web addresses become ONE url with the text URL-encoded (placeholders may sit in the path or the query);
+    /// otherwise the argument template is split into argv tokens first, the text is substituted into the token
+    /// values, and every token is re-quoted, so the text always stays inside its own argument.
     /// Returns false (refuses) for cmd.exe / batch targets when the text holds cmd metacharacters or line breaks.
     /// </summary>
-    public bool TryExpandForLaunch(string query, string clipboard, out string arguments)
+    public bool TryBuildLaunch(string query, string clipboard, out string target, out string? arguments)
     {
-        arguments = "";
-        var url = IsUrlTarget;
-        if (IsCmdTarget && (HasCmdMeta(query) || HasCmdMeta(clipboard))) return false;
-        var sb = new System.Text.StringBuilder(Arguments.Length + query.Length + clipboard.Length + 8);
-        var inQuotes = false;
-        var backslashes = 0; // consecutive template backslashes just before the current char
-        var i = 0;
-        while (i < Arguments.Length)
+        target = Program;
+        arguments = null;
+        if (IsUrlTarget)
         {
-            string? value = null;
-            var length = 0;
-            if (string.CompareOrdinal(Arguments, i, "{query}", 0, 7) == 0) { value = query; length = 7; }
-            else if (string.CompareOrdinal(Arguments, i, "{clipboard}", 0, 11) == 0) { value = clipboard; length = 11; }
-            if (value is null)
-            {
-                var c = Arguments[i++];
-                if (c == '"' && backslashes % 2 == 0) inQuotes = !inQuotes;
-                backslashes = c == '\\' ? backslashes + 1 : 0;
-                sb.Append(c);
-                continue;
-            }
-            i += length;
-            backslashes = 0;
-            if (url) sb.Append(Uri.EscapeDataString(value));
-            else if (inQuotes) AppendEscaped(sb, value, i < Arguments.Length && Arguments[i] == '"');
-            else
-            {
-                sb.Append('"');
-                AppendEscaped(sb, value, closingQuoteFollows: true);
-                sb.Append('"');
-            }
+            target = Substitute(Program.Trim() + Arguments, Uri.EscapeDataString(query), Uri.EscapeDataString(clipboard));
+            return true;
         }
-        arguments = sb.ToString();
+        if (IsCmdTarget && (HasCmdMeta(query) || HasCmdMeta(clipboard))) return false;
+        var parts = new List<string>();
+        foreach (var token in CommandLine.Split(Arguments))
+        {
+            if ((token == "{query}" && query.Length == 0) || (token == "{clipboard}" && clipboard.Length == 0)) continue;
+            parts.Add(CommandLine.Quote(Substitute(token, query, clipboard)));
+        }
+        arguments = string.Join(' ', parts);
         return true;
     }
 
-    private static bool HasCmdMeta(string text) => text.AsSpan().IndexOfAny("&|<>^%!\"()\r\n\0") >= 0;
-
-    private static void AppendEscaped(System.Text.StringBuilder sb, string value, bool closingQuoteFollows)
+    private static string Substitute(string template, string query, string clipboard)
     {
+        // Single pass so substituted text is never expanded again.
+        var sb = new System.Text.StringBuilder(template.Length + query.Length + clipboard.Length);
+        var i = 0;
+        while (i < template.Length)
+        {
+            if (string.CompareOrdinal(template, i, "{query}", 0, 7) == 0) { sb.Append(query); i += 7; }
+            else if (string.CompareOrdinal(template, i, "{clipboard}", 0, 11) == 0) { sb.Append(clipboard); i += 11; }
+            else sb.Append(template[i++]);
+        }
+        return sb.ToString();
+    }
+
+    private static bool HasCmdMeta(string text) => text.AsSpan().IndexOfAny("&|<>^%!\"()\r\n\0") >= 0;
+}
+
+/// <summary>Windows command line rules (CommandLineToArgvW / the C runtime) for splitting and quoting arguments.</summary>
+public static class CommandLine
+{
+    /// <summary>Splits arguments (without a program name) the way CommandLineToArgvW does.</summary>
+    public static List<string> Split(string text)
+    {
+        var list = new List<string>();
+        var sb = new System.Text.StringBuilder();
+        var inQuotes = false;
+        var started = false; // an empty "" is still an argument
+        var i = 0;
+        while (i < text.Length)
+        {
+            var c = text[i];
+            if (c == '\\')
+            {
+                var n = 0;
+                while (i < text.Length && text[i] == '\\') { n++; i++; }
+                started = true;
+                if (i < text.Length && text[i] == '"')
+                {
+                    sb.Append('\\', n / 2);
+                    if (n % 2 == 1) { sb.Append('"'); i++; } // an odd run escapes the quote
+                }
+                else sb.Append('\\', n);
+            }
+            else if (c == '"')
+            {
+                started = true;
+                if (inQuotes && i + 1 < text.Length && text[i + 1] == '"') { sb.Append('"'); i += 2; } // "" inside quotes
+                else { inQuotes = !inQuotes; i++; }
+            }
+            else if (!inQuotes && (c == ' ' || c == '\t'))
+            {
+                if (started) { list.Add(sb.ToString()); sb.Clear(); started = false; }
+                i++;
+            }
+            else
+            {
+                started = true;
+                sb.Append(c);
+                i++;
+            }
+        }
+        if (started) list.Add(sb.ToString());
+        return list;
+    }
+
+    /// <summary>One argument as command-line text: quoted when empty or holding white space or quotes (like .NET's PasteArguments).</summary>
+    public static string Quote(string argument)
+    {
+        if (argument.Length > 0 && argument.AsSpan().IndexOfAny(" \t\n\v\"") < 0) return argument;
+        var sb = new System.Text.StringBuilder(argument.Length + 2).Append('"');
         var backslashes = 0;
-        foreach (var c in value)
+        foreach (var c in argument)
         {
             if (c == '\\')
             {
@@ -129,6 +166,8 @@ public sealed class CustomCommand
             backslashes = 0;
             sb.Append(c);
         }
-        sb.Append('\\', closingQuoteFollows ? backslashes * 2 : backslashes);
+        return sb.Append('\\', backslashes * 2).Append('"').ToString();
     }
+
+    public static string Join(IEnumerable<string> arguments) => string.Join(' ', arguments.Select(Quote));
 }

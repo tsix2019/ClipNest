@@ -256,7 +256,7 @@
   "Settings_CaptureCursor": "截图包含鼠标指针",
   "Settings_ShowMagnifier": "选区时显示放大镜",
   "Settings_CaptureKeysTitle": "截图时的按键",
-  "Settings_CaptureKeysHelp": "拖动 — 框选区域 · 单击 — 选中高亮的窗口 · 滚轮 / Tab — 切换窗口和控件层级\nCtrl+A — 当前屏幕（再按一次为全部屏幕） · R — 上次的区域 · , . — 之前的区域\n方向键 — 移动 1 像素 · Ctrl+方向键 — 扩大 · Shift+方向键 — 缩小\nC — 复制鼠标处颜色 · Shift — 切换颜色格式（HEX / RGB / HSL）\nCtrl+1…0 — 选择标注工具 · 滚轮 — 调整粗细 · Shift — 画直线 / 正方形 / 正圆\n双击文字 — 再次编辑 · Delete — 删除选中的标注 · Ctrl+Z / Ctrl+Y — 撤销 / 重做\nEnter 或双击 — 复制并关闭 · Ctrl+S — 另存为 · Ctrl+Shift+S — 快速保存\n右键 — 退出当前工具 / 重新选择 · Esc — 关闭",
+  "Settings_CaptureKeysHelp": "拖动 — 框选区域 · 单击 — 选中高亮的窗口 · 滚轮 / Tab — 切换窗口和控件层级\nCtrl+A — 当前屏幕（再按一次为全部屏幕） · R — 上次的区域 · , . — 之前的区域\n方向键 — 移动 1 像素 · Ctrl+方向键 — 扩大 · Shift+方向键 — 缩小\nC — 复制鼠标处颜色 · Shift — 切换颜色格式（HEX / RGB / HSL）\nCtrl+1…0 — 选择标注工具 · 滚轮或 − / + — 调整粗细、字号（数值显示在样式栏） · Shift — 画直线 / 正方形 / 正圆\n拖动已画的标注 — 移动 · 拖动标注上的圆点 — 拉伸箭头、缩放方框和文字 · 文字输入时可直接拖动文本框\n双击文字 — 再次编辑 · Delete — 删除选中的标注 · Ctrl+Z / Ctrl+Y — 撤销 / 重做\nEnter 或双击 — 复制并关闭 · 鼠标中键或 Ctrl+T — 贴到屏幕 · Ctrl+S — 另存为 · Ctrl+Shift+S — 快速保存\n右键 — 退出当前工具 / 重新选择 · Esc — 关闭",
   "Capture_Rectangle": "矩形",
   "Capture_Ellipse": "椭圆",
   "Capture_Arrow": "箭头",

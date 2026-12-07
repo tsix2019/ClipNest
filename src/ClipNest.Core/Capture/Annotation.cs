@@ -195,6 +195,7 @@ public sealed class AnnotationDocument
     private List<Shape> _shapes = [];
     private readonly Stack<List<Shape>> _undo = new();
     private readonly Stack<List<Shape>> _redo = new();
+    private Shape? _coalesceTarget;
 
     /// <summary>Raised after any change, undo or redo.</summary>
     public event Action? Changed;
@@ -252,12 +253,24 @@ public sealed class AnnotationDocument
     }
 
     /// <summary>Swaps a shape for an edited copy at the same place in the drawing order.</summary>
-    public void Replace(Shape oldShape, Shape newShape)
+    /// <param name="coalesce">
+    /// Merge with the previous replacement of the same shape into one undo step (wheel-resizing sends many).
+    /// </param>
+    public void Replace(Shape oldShape, Shape newShape, bool coalesce = false)
     {
         var i = _shapes.IndexOf(oldShape);
         if (i < 0) return;
         var next = new List<Shape>(_shapes) { [i] = newShape };
+        if (coalesce && ReferenceEquals(_coalesceTarget, oldShape) && _undo.Count > 0)
+        {
+            _shapes = next;
+            _redo.Clear();
+            _coalesceTarget = newShape;
+            Changed?.Invoke();
+            return;
+        }
         Commit(next);
+        _coalesceTarget = coalesce ? newShape : null;
     }
 
     public void Clear()
@@ -268,6 +281,7 @@ public sealed class AnnotationDocument
     public void Undo()
     {
         if (_undo.Count == 0) return;
+        _coalesceTarget = null;
         _redo.Push(_shapes);
         _shapes = _undo.Pop();
         Changed?.Invoke();
@@ -276,6 +290,7 @@ public sealed class AnnotationDocument
     public void Redo()
     {
         if (_redo.Count == 0) return;
+        _coalesceTarget = null;
         _undo.Push(_shapes);
         _shapes = _redo.Pop();
         Changed?.Invoke();
@@ -293,6 +308,7 @@ public sealed class AnnotationDocument
 
     private void Commit(List<Shape> next)
     {
+        _coalesceTarget = null;
         _undo.Push(_shapes);
         _redo.Clear();
         _shapes = next;

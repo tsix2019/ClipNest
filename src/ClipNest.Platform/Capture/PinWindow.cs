@@ -35,7 +35,8 @@ public interface IPinHost
 public sealed unsafe class PinWindow : IDisposable
 {
     private const string ClassName = "ClipNest.Pin";
-    private const uint Accent = 0xFF1E90FF;
+    private const uint Accent = CaptureTheme.AccentColor;
+    private const int ResizeBorder = 6;
     private const int ThumbnailSide = 96;
 
     private static readonly Dictionary<nint, PinWindow> Windows = [];
@@ -56,6 +57,7 @@ public sealed unsafe class PinWindow : IDisposable
     private bool _selecting;
     private bool _hovered;
     private bool _tracking;
+    private bool _sizing;
     private PinImage? _alternate;
     private bool _swapped;
     private string? _status;
@@ -491,6 +493,40 @@ public sealed unsafe class PinWindow : IDisposable
         }
     }
 
+    /// <summary>HT* code for a screen point on the border (0 = inside: normal handling).</summary>
+    private nint HitTestEdges(PointI screen)
+    {
+        if (_clickThrough) return 0;
+        var r = ScreenRect;
+        if (r.Width < 4 * ResizeBorder || r.Height < 4 * ResizeBorder || !r.Contains(screen)) return 0;
+        bool left = screen.X < r.X + ResizeBorder, right = screen.X >= r.Right - ResizeBorder;
+        bool top = screen.Y < r.Y + ResizeBorder, bottom = screen.Y >= r.Bottom - ResizeBorder;
+        return (top, bottom, left, right) switch
+        {
+            (true, _, true, _) => 13,  // HTTOPLEFT
+            (true, _, _, true) => 14,  // HTTOPRIGHT
+            (_, true, true, _) => 16,  // HTBOTTOMLEFT
+            (_, true, _, true) => 17,  // HTBOTTOMRIGHT
+            (true, _, _, _) => 12,     // HTTOP
+            (_, true, _, _) => 15,     // HTBOTTOM
+            (_, _, true, _) => 10,     // HTLEFT
+            (_, _, _, true) => 11,     // HTRIGHT
+            _ => 0,
+        };
+    }
+
+    /// <summary>Adjusts the rectangle being dragged (WM_SIZING) so the pin keeps the image's proportions.</summary>
+    private void KeepAspect(int edge, RECT* r)
+    {
+        if (Current.Width <= 0 || Current.Height <= 0) return;
+        var aspect = (double)Current.Width / Current.Height;
+        int w = Math.Max(16, r->Right - r->Left), h = Math.Max(16, r->Bottom - r->Top);
+        if (edge is 3 or 6) w = (int)Math.Round(h * aspect); // top / bottom edge: height leads
+        else h = (int)Math.Round(w / aspect);
+        if (edge is 1 or 4 or 7) r->Left = r->Right - w; else r->Right = r->Left + w; // left edges move the left side
+        if (edge is 3 or 4 or 5) r->Top = r->Bottom - h; else r->Bottom = r->Top + h;  // top edges move the top
+    }
+
     private static PointI Point(nint lParam) => new((short)(lParam & 0xFFFF), (short)((lParam >> 16) & 0xFFFF));
 
     [UnmanagedCallersOnly]
@@ -510,6 +546,27 @@ public sealed unsafe class PinWindow : IDisposable
                 }
                 case WM_ERASEBKGND:
                     return 1;
+                case 0x0084: // WM_NCHITTEST: the edges resize the pin
+                {
+                    var hit = w.HitTestEdges(Point(lParam));
+                    if (hit != 0) return hit;
+                    break;
+                }
+                case 0x0214: // WM_SIZING: keep the image's aspect ratio
+                    w._sizing = true;
+                    w.KeepAspect((int)wParam, (RECT*)lParam);
+                    return 1;
+                case 0x0005: // WM_SIZE
+                    if (w._sizing && w.Current.Width > 0)
+                    {
+                        w._zoom = Math.Clamp((lParam & 0xFFFF) / (double)w.Current.Width, 0.05, 10);
+                        w._thumbnail = false;
+                        w.Invalidate();
+                    }
+                    return 0;
+                case 0x0232: // WM_EXITSIZEMOVE
+                    w._sizing = false;
+                    return 0;
                 case WM_LBUTTONDOWN:
                     w.OnLeftDown(Point(lParam), false);
                     return 0;

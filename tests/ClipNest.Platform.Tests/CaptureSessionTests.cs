@@ -151,6 +151,84 @@ public class CaptureSessionTests
         Assert.Equal("#C82B1A", Assert.Single(output.Texts)); // R = 200, G = 43, B = 26
     }
 
+    private static void Drag(CaptureSession s, int x1, int y1, int x2, int y2)
+    {
+        s.OnMouseDown(new PointI(x1, y1), MouseButton.Left, false);
+        s.OnMouseMove(new PointI((x1 + x2) / 2, (y1 + y2) / 2));
+        s.OnMouseMove(new PointI(x2, y2));
+        s.OnMouseUp(new PointI(x2, y2), MouseButton.Left);
+    }
+
+    [Fact]
+    public void Shapes_move_and_resize_even_with_a_tool_active()
+    {
+        var (session, _, _) = Start();
+        session.Select(new RectI(0, 0, 400, 300));
+        session.Tool = ShapeKind.Arrow;
+        Drag(session, 50, 50, 150, 50);
+        var arrow = Assert.Single(session.Document.Shapes);
+
+        // Dragging the arrow's line (not empty space) moves it instead of drawing a new one.
+        Drag(session, 100, 50, 100, 90);
+        var moved = Assert.Single(session.Document.Shapes);
+        Assert.Equal(new PointI(50, 90), moved.Start);
+
+        // Its end grip stretches it.
+        Drag(session, 150, 90, 250, 140);
+        var stretched = Assert.Single(session.Document.Shapes);
+        Assert.Equal(new PointI(50, 90), stretched.Start);
+        Assert.Equal(new PointI(250, 140), stretched.End);
+        Assert.Equal(ShapeKind.Arrow, session.Tool);
+        _ = arrow;
+        session.Dispose();
+    }
+
+    [Fact]
+    public void Wheel_resizes_the_selected_shape_in_one_undo_step()
+    {
+        var (session, _, _) = Start();
+        session.Select(new RectI(0, 0, 400, 300));
+        session.Tool = ShapeKind.Rectangle;
+        Drag(session, 50, 50, 150, 120);
+        session.Tool = null;
+        session.OnMouseDown(new PointI(50, 80), MouseButton.Left, false); // select it (on its border)
+        session.OnMouseUp(new PointI(50, 80), MouseButton.Left);
+        for (var i = 0; i < 3; i++) session.OnWheel(new PointI(100, 100), 120);
+        Assert.Equal(ShapeEditing.DefaultSize(ShapeKind.Rectangle) + 3, session.Document.Shapes[0].Style.Width);
+        session.Document.Undo();
+        Assert.Equal(ShapeEditing.DefaultSize(ShapeKind.Rectangle), session.Document.Shapes[0].Style.Width);
+        session.Dispose();
+    }
+
+    [Fact]
+    public void Text_box_can_be_dragged_while_typing()
+    {
+        var (session, _, _) = Start();
+        session.Select(new RectI(0, 0, 400, 300));
+        session.Tool = ShapeKind.Text;
+        session.OnMouseDown(new PointI(40, 40), MouseButton.Left, false);
+        foreach (var c in "Hello") session.OnChar(c);
+        Drag(session, 45, 45, 145, 95);
+        session.OnKeyDown(0x1B, false);
+        var text = Assert.Single(session.Document.Shapes);
+        Assert.Equal(new PointI(140, 90), text.Start);
+        Assert.Equal("Hello", text.Text);
+        session.Dispose();
+    }
+
+    [Fact]
+    public void Middle_click_pins()
+    {
+        var frame = MakeFrame();
+        var output = new FakeOutput();
+        var monitors = new[] { new MonitorInfo(frame.Bounds, frame.Bounds, 96) };
+        var session = new CaptureSession(frame, null, monitors, output, new CaptureOptions { PinEnabled = true }, new RegionHistory(5));
+        session.Select(new RectI(10, 10, 50, 50));
+        session.OnMouseDown(new PointI(30, 30), MouseButton.Middle, false);
+        Assert.True(session.IsClosed);
+        Assert.Equal(CaptureAction.Pin, Assert.Single(output.Delivered).Action);
+    }
+
     [Fact]
     public void Esc_cancels_without_output()
     {

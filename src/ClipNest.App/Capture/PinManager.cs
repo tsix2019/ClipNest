@@ -197,7 +197,11 @@ internal sealed class PinManager(AppHost host) : IPinHost
             try
             {
                 var png = host.Images.EncodePng(image.Bgra, image.Width, image.Height);
-                host.UI.TryEnqueue(() => host.Writer.Write(new ClipboardPayload { Png = png }, plainText: false));
+                host.UI.TryEnqueue(() =>
+                {
+                    host.Writer.Write(new ClipboardPayload { Png = png }, plainText: false);
+                    host.Capture.AddToHistory(png, image.Width, image.Height);
+                });
             }
             catch (Exception e)
             {

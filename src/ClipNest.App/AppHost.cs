@@ -36,6 +36,8 @@ public sealed class AppHost : IDisposable
     private nint _trayIcon;
     private SettingsWindow? _settingsWindow;
     private WinVHook? _winV;
+    private DoubleCtrlHook? _doubleCtrl;
+    private Views.LauncherWindow? _launcherWindow;
 
     public AppHost(bool autostart)
     {
@@ -161,6 +163,7 @@ public sealed class AppHost : IDisposable
 
         var failed = RegisterHotkeys();
         ApplyWinV();
+        ApplyLauncherTrigger();
         if (failed.Count > 0)
             Tray.ShowNotification(Loc.Get("Notify_HotkeyFailedTitle"), Loc.Format("Notify_HotkeyFailed", string.Join(", ", failed)));
         else if (!Settings.OnboardingDone && !_autostart && Environment.GetEnvironmentVariable("CLIPNEST_SNAPSHOT") is null)
@@ -231,7 +234,35 @@ public sealed class AppHost : IDisposable
         RegisterOptional(CaptureHotkeyId, Settings.CaptureHotkey, failed);
         RegisterOptional(PinHotkeyId, Settings.PinHotkey, failed);
         RegisterOptional(PinClickThroughHotkeyId, Settings.PinClickThroughHotkey, failed);
+        RegisterOptional(LauncherHotkeyId, Settings.LauncherHotkey, failed);
         return failed;
+    }
+
+    internal Views.LauncherWindow LauncherWindow => _launcherWindow ??= new Views.LauncherWindow(this);
+
+    public void ToggleLauncher() => LauncherWindow.Toggle();
+
+    /// <summary>Installs, updates or removes the double-Ctrl hook to match the settings.</summary>
+    public void ApplyLauncherTrigger()
+    {
+        if (!Settings.LauncherDoubleCtrl)
+        {
+            _doubleCtrl?.Dispose();
+            _doubleCtrl = null;
+            return;
+        }
+        if (_doubleCtrl is null)
+        {
+            _doubleCtrl = new DoubleCtrlHook(Settings.DoubleCtrlIntervalMs);
+            _doubleCtrl.Triggered += () => UI.TryEnqueue(OnDoubleCtrl);
+        }
+        _doubleCtrl.IntervalMs = Settings.DoubleCtrlIntervalMs;
+    }
+
+    private void OnDoubleCtrl()
+    {
+        if (Settings.LauncherOffInFullScreen && ForegroundInfo.IsFullScreen(ForegroundInfo.Foreground())) return;
+        ToggleLauncher();
     }
 
     /// <summary>Installs or removes the Win+V hook to match the setting.</summary>
@@ -332,6 +363,7 @@ public sealed class AppHost : IDisposable
         else if (id == CaptureHotkeyId) StartCapture();
         else if (id == PinHotkeyId) Pins.PinClipboard();
         else if (id == PinClickThroughHotkeyId) Pins.ToggleClickThrough();
+        else if (id == LauncherHotkeyId) ToggleLauncher();
         else if (id == DialogJumpHotkeyId) DialogJump.OnHotkey();
         else if (id is global::ClipNest.App.Capture.ScrollCaptureService.DoneHotkeyId or global::ClipNest.App.Capture.ScrollCaptureService.CancelHotkeyId) Scroll.OnHotkey(id);
         else if (id is global::ClipNest.App.Capture.GifRecorder.StopHotkeyId or global::ClipNest.App.Capture.GifRecorder.CancelHotkeyId) Recorder.OnHotkey(id);
@@ -779,6 +811,7 @@ public sealed class AppHost : IDisposable
         return
         [
             new TrayMenuItem(Loc.Format("Tray_Open", Settings.PanelHotkey), ShowPanel),
+            new TrayMenuItem(Loc.Get("Tray_Launcher"), ToggleLauncher),
             new TrayMenuItem(Loc.Format("Tray_Screenshot", Settings.CaptureHotkey), () => StartCapture(TimeSpan.FromMilliseconds(250))),
             new TrayMenuItem(Loc.Get("Tray_Pins"), Children:
             [
@@ -906,6 +939,8 @@ public sealed class AppHost : IDisposable
 
     public void Dispose()
     {
+        _doubleCtrl?.Dispose();
+        _launcherWindow?.Close();
         Launcher?.Dispose();
         DialogJump?.Dispose();
         Shell?.Dispose();

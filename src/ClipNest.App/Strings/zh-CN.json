@@ -72,6 +72,7 @@
   "Edit_RichNotice": "保存后将移除原有格式。",
 
   "Tray_Open": "打开 ClipNest（{0}）",
+  "Tray_Launcher": "启动器",
   "Tray_Pause": "暂停记录",
   "Tray_Pause15": "15 分钟",
   "Tray_Pause60": "1 小时",

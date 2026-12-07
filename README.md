@@ -99,6 +99,23 @@
 - **微调**：方向键移动 1 像素，<kbd>Ctrl</kbd> / <kbd>Shift</kbd>+方向键扩大 / 缩小；<kbd>Ctrl</kbd>+<kbd>A</kbd> 选整个屏幕，<kbd>R</kbd> 重用上次的区域。支持多显示器和不同缩放比例。
 - **标注**：矩形、椭圆、箭头、直线、画笔、荧光笔、文字（支持中文输入法）、序号、马赛克、模糊；画好的标注可以再选中、移动、改样式或删除，随时撤销 / 重做。
 - **输出**：<kbd>Enter</kbd> 或双击复制，<kbd>Ctrl</kbd>+<kbd>S</kbd> 另存为，<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> 快速保存为 PNG 或 JPG。截图会进入 ClipNest 历史，图中的文字也能搜到。
+- **自动打码**：一键识别截图里的邮箱、手机号、身份证号、银行卡号和密钥，并盖上马赛克。
+- **滚动截图**：选区后点“滚动截图”，ClipNest 自动滚动并拼接长图（会识别固定的页眉页脚），也可以手动滚动；完成后自动复制并贴到屏幕上。
+- **录制 GIF**：选区后点“录制 GIF”，<kbd>Enter</kbd> 停止，GIF 保存到截图文件夹并复制到剪贴板。
+
+### 贴图：把任何内容钉在屏幕上
+
+- 截图时按 <kbd>Ctrl</kbd>+<kbd>T</kbd> 把截图原位钉在屏幕最上层；<kbd>F3</kbd> 把剪贴板里的图片、文字或颜色贴出来（剪贴板为空时恢复最近关闭的贴图）；面板里任何历史卡片也能右键“贴到屏幕”。
+- 拖动移动，滚轮缩放（<kbd>Alt</kbd> 精细调整），<kbd>Ctrl</kbd>+滚轮调透明度，中键恢复原样，<kbd>1</kbd>–<kbd>4</kbd> 旋转和翻转，双击或 <kbd>Esc</kbd> 关闭。还有缩略图模式和鼠标穿透（可设置快捷键）。
+- 贴图上的文字可以直接拖选、<kbd>Ctrl</kbd>+<kbd>C</kbd> 复制（本机 OCR）；识别到二维码时可以直接打开。
+
+### AI：问截图、原位翻译
+
+在设置 → AI 里填上你自己的服务（DeepSeek、通义千问、Kimi、智谱、OpenAI、本机 Ollama 等任何兼容 OpenAI 接口的服务）后：
+
+- **问 AI**：截图后点“问 AI”，或在贴图上右键，就能针对截图提问，比如“这个报错怎么解决”“总结要点”。不支持图片的模型会改为发送识别出的文字。
+- **原位翻译**：把截图里的文字翻译后直接盖在原位置上，可以在原文和译文之间切换。
+- API Key 用 Windows 加密保存；只有你主动使用 AI 功能时才会把截图发给你配置的服务，第一次使用前会先询问。
 
 ### 键盘党友好，深色模式
 
@@ -135,6 +152,7 @@
 | 打开 / 关闭面板 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>（可在设置中修改），或开启后的 <kbd>Win</kbd>+<kbd>V</kbd> |
 | Paste Stack | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> |
 | 截图 | <kbd>F1</kbd>（可在设置中修改） |
+| 贴图（剪贴板）/ 恢复关闭的贴图 | <kbd>F3</kbd> |
 | 粘贴 / 以纯文本粘贴 | <kbd>Enter</kbd> / <kbd>Shift</kbd>+<kbd>Enter</kbd> |
 | 快速粘贴第 N 项 | <kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd>（加 <kbd>Shift</kbd> 为纯文本） |
 | 切换条目 / Pinboard | <kbd>←</kbd> <kbd>→</kbd> / <kbd>Ctrl</kbd>+<kbd>←</kbd> <kbd>→</kbd> |
@@ -213,6 +231,9 @@ No runtime to install, just unzip and run. The download is about 28 MB, it idles
 - **Pin to top** — <kbd>Ctrl</kbd>+<kbd>T</kbd> keeps an item at the front of the list, and it is never cleaned up.
 - **Search and filters** — just start typing. Substring matching works for CJK too, and text inside images is searchable. Filter by type, source app, date or Pinboard, or type `type:image`, `app:chrome`, `date:7d`.
 - **Screenshots** — <kbd>F1</kbd> freezes the screen. Click a highlighted window or control (the wheel or <kbd>Tab</kbd> changes the level) or drag a region; a magnifier shows coordinates and colors (<kbd>C</kbd> copies one). Nudge with the arrow keys, then annotate with rectangles, ellipses, arrows, lines, pen, highlighter, text (IME supported), step numbers, mosaic and blur — all editable, with undo. <kbd>Enter</kbd> copies, <kbd>Ctrl</kbd>+<kbd>S</kbd> saves, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> quick-saves; screenshots land in the history and their text is searchable. Works across monitors with different scaling.
+- **Auto-redact, scrolling screenshots, GIF** — one click finds emails, phone numbers, ID and card numbers and keys in a screenshot and covers them with mosaic. "Scrolling screenshot" scrolls the region and stitches a long image (sticky headers and footers are recognized). "Record GIF" records the region until you press <kbd>Enter</kbd>.
+- **Pins** — <kbd>Ctrl</kbd>+<kbd>T</kbd> while capturing pins the screenshot on top of everything; <kbd>F3</kbd> pins the clipboard (image, text or color) or brings back the last closed pin; any history card can be pinned too. Drag to move, wheel to zoom, <kbd>Ctrl</kbd>+wheel for opacity, <kbd>1</kbd>–<kbd>4</kbd> to rotate and flip, click-through and thumbnail modes. Text on a pin can be selected and copied (local OCR), and QR codes open directly.
+- **AI with your own key** — set up any OpenAI-compatible service (DeepSeek, Qwen, Kimi, Zhipu, OpenAI, local Ollama…) in Settings → AI, then **ask AI** about a screenshot or **translate it in place** (the translation is drawn over the original text; switch back any time). Keys are stored encrypted by Windows, and nothing is sent until you use an AI feature and agree once.
 - **Paste Stack** — <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>. Copy several things, then press <kbd>Ctrl</kbd>+<kbd>V</kbd> repeatedly to paste them in order.
 - **Keyboard first** — hold <kbd>Ctrl</kbd> to see number badges, then <kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd> pastes one directly. Optionally take over <kbd>Win</kbd>+<kbd>V</kbd> from the Windows clipboard history.
 - **Your layout** — dock the panel to the bottom, top, left or right edge (it slides in from there), pick any installed font, and choose a light, dark or system theme.

@@ -271,7 +271,7 @@ public sealed class AppHost : IDisposable
             var clipboard = command.Arguments.Contains("{clipboard}", StringComparison.Ordinal) || command.Program.Contains("{clipboard}", StringComparison.Ordinal)
                 ? await Task.Run(() => Repository.Query(new Core.Abstractions.ClipQuery(SearchQuery.Empty, Limit: 1)).FirstOrDefault()?.Text ?? "")
                 : "";
-            if (!command.TryBuildLaunch(query, clipboard, out var target, out var arguments))
+            if (!command.TryBuildLaunch(query, clipboard, Platform.Shell.ProgramResolver.Resolve, out var target, out var arguments))
                 Tray.ShowNotification("ClipNest", Loc.Format("Launcher_CustomRefused", command.Name));
             else if (!Platform.Shell.ShellLauncher.Open(target, arguments))
                 Tray.ShowNotification("ClipNest", Loc.Format("Launcher_ActionFailed", command.Program));

@@ -53,6 +53,7 @@ public sealed partial class LauncherWindow : Window
     private CancellationTokenSource? _previewCts;
     private CancellationTokenSource? _answerCts;
     private string? _answer; // the finished AI answer; non-null only while it is on screen
+    private bool _flushing; // Enter is waiting for the pending search
     private bool _modalOpen; // a dialog owned by the launcher is open: losing focus must not hide it
 
     public bool Expanded { get; private set; }
@@ -597,10 +598,19 @@ public sealed partial class LauncherWindow : Window
     /// <summary>Enter right after typing: finish the pending (debounced) search first so the item that runs matches the text.</summary>
     private async Task RunShortcutAfterSearchAsync(string shortcut)
     {
+        if (_flushing) return; // a second Enter while the search finishes must not run the item twice
         if (_debounce.IsRunning)
         {
-            _debounce.Stop();
-            await SearchAsync();
+            _flushing = true;
+            try
+            {
+                _debounce.Stop();
+                await SearchAsync();
+            }
+            finally
+            {
+                _flushing = false;
+            }
         }
         await RunShortcutAsync(shortcut);
     }

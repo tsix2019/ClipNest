@@ -45,43 +45,47 @@ public sealed class CustomCommand
     public bool IsUrlTarget => Program.TrimStart().StartsWith("http://", StringComparison.OrdinalIgnoreCase)
         || Program.TrimStart().StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>cmd.exe and batch files re-parse their command line, so quoting alone cannot make text safe there.</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
-    public bool IsCmdTarget
-    {
-        get
-        {
-            var name = Path.GetFileName(Program.Trim().Trim('"'));
-            return name.Equals("cmd", StringComparison.OrdinalIgnoreCase) || name.Equals("cmd.exe", StringComparison.OrdinalIgnoreCase)
-                || name.EndsWith(".bat", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase);
-        }
-    }
+    /// <summary>The longest command line / URL we hand to the system (CreateProcess limit is 32,767 characters).</summary>
+    public const int MaxCommandLength = 32000;
 
     /// <summary>
     /// Builds what to launch. Inserted {query}/{clipboard} text can never add arguments or shell syntax:
     /// web addresses become ONE url with the text URL-encoded (placeholders may sit in the path or the query);
     /// otherwise the argument template is split into argv tokens first, the text is substituted into the token
     /// values, and every token is re-quoted, so the text always stays inside its own argument.
-    /// Returns false (refuses) for cmd.exe / batch targets when the text holds cmd metacharacters or line breaks.
+    /// Returns false (refuses) when the text holds NUL, when the result is longer than <see cref="MaxCommandLength"/>, or
+    /// when the text holds cmd metacharacters / line breaks and the program does not resolve to a plain .exe or .com
+    /// (cmd.exe, batch files, scripts and anything unresolvable re-parse their command line).
     /// </summary>
-    public bool TryBuildLaunch(string query, string clipboard, out string target, out string? arguments)
+    /// <param name="resolveProgram">Resolves the program the way ShellExecute would (full path, or null when not found).</param>
+    public bool TryBuildLaunch(string query, string clipboard, Func<string, string?>? resolveProgram, out string target, out string? arguments)
     {
         target = Program;
         arguments = null;
         if (IsUrlTarget)
         {
             target = Substitute(Program.Trim() + Arguments, Uri.EscapeDataString(query), Uri.EscapeDataString(clipboard));
-            return true;
+            return target.Length <= MaxCommandLength;
         }
-        if (IsCmdTarget && (HasCmdMeta(query) || HasCmdMeta(clipboard))) return false;
+        if (query.Contains('\0') || clipboard.Contains('\0')) return false; // would cut the command line short
+        if ((HasCmdMeta(query) || HasCmdMeta(clipboard)) && !IsPlainExecutable(resolveProgram)) return false;
         var parts = new List<string>();
-        foreach (var token in CommandLine.Split(Arguments))
+        foreach (var (token, quoted) in CommandLine.SplitTokens(Arguments))
         {
-            if ((token == "{query}" && query.Length == 0) || (token == "{clipboard}" && clipboard.Length == 0)) continue;
+            // An unquoted lone placeholder with no value vanishes; a quoted one stays as "" so flags keep their values.
+            if (!quoted && ((token == "{query}" && query.Length == 0) || (token == "{clipboard}" && clipboard.Length == 0))) continue;
             parts.Add(CommandLine.Quote(Substitute(token, query, clipboard)));
         }
         arguments = string.Join(' ', parts);
-        return true;
+        return Program.Length + arguments.Length <= MaxCommandLength;
+    }
+
+    private bool IsPlainExecutable(Func<string, string?>? resolveProgram)
+    {
+        if (resolveProgram?.Invoke(Program.Trim().Trim('"')) is not { Length: > 0 } path) return false;
+        var name = Path.GetFileName(path);
+        if (name.Equals("cmd.exe", StringComparison.OrdinalIgnoreCase)) return false;
+        return name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".com", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string Substitute(string template, string query, string clipboard)
@@ -98,16 +102,20 @@ public sealed class CustomCommand
         return sb.ToString();
     }
 
-    private static bool HasCmdMeta(string text) => text.AsSpan().IndexOfAny("&|<>^%!\"()\r\n\0") >= 0;
+    private static bool HasCmdMeta(string text) => text.AsSpan().IndexOfAny("&|<>^%!\"()\r\n") >= 0;
 }
 
 /// <summary>Windows command line rules (CommandLineToArgvW / the C runtime) for splitting and quoting arguments.</summary>
 public static class CommandLine
 {
     /// <summary>Splits arguments (without a program name) the way CommandLineToArgvW does.</summary>
-    public static List<string> Split(string text)
+    public static List<string> Split(string text) => SplitTokens(text).Select(t => t.Value).ToList();
+
+    /// <summary>Like <see cref="Split"/>; <c>Quoted</c> says whether the argument contained a quoted section (even an empty "").</summary>
+    public static List<(string Value, bool Quoted)> SplitTokens(string text)
     {
-        var list = new List<string>();
+        var list = new List<(string, bool)>();
+        var quoted = false;
         var sb = new System.Text.StringBuilder();
         var inQuotes = false;
         var started = false; // an empty "" is still an argument
@@ -130,12 +138,13 @@ public static class CommandLine
             else if (c == '"')
             {
                 started = true;
+                quoted = true;
                 if (inQuotes && i + 1 < text.Length && text[i + 1] == '"') { sb.Append('"'); i += 2; } // "" inside quotes
                 else { inQuotes = !inQuotes; i++; }
             }
             else if (!inQuotes && (c == ' ' || c == '\t'))
             {
-                if (started) { list.Add(sb.ToString()); sb.Clear(); started = false; }
+                if (started) { list.Add((sb.ToString(), quoted)); sb.Clear(); started = false; quoted = false; }
                 i++;
             }
             else
@@ -145,7 +154,7 @@ public static class CommandLine
                 i++;
             }
         }
-        if (started) list.Add(sb.ToString());
+        if (started) list.Add((sb.ToString(), quoted));
         return list;
     }
 

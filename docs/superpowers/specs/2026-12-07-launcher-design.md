@@ -111,7 +111,7 @@
 - 对话框跳转失败（控件找不到、UIPI 拦截、导航超时 1 s）→ 提示条上短暂显示原因，不动对话框原有内容。
 - Everything 查询超时 200 ms → 本次退回自建索引，并在设置页标出状态。
 - 双击 Ctrl 钩子被系统摘除 → 沿用 `WinVHook` 的定期重装和 `Recoveries` 计数。
-- 自建索引扫描遇到无权限目录直接跳过；数据库损坏沿用 `ClipDatabase` 现有的“改名并重建”。
+- 自建索引扫描遇到无权限目录直接跳过；`fileindex.db` 损坏时直接删除重建（`clipnest.db` 仍沿用 `ClipDatabase` 的“改名并重建”）。
 
 ## 9. 性能预算
 - 空闲：不增加 CPU；常驻内存增量 ≤ 8 MB（启动器窗口预创建 + 应用目录缓存）。自建索引的扫描只在后台低优先级线程跑，完成后释放。
@@ -121,7 +121,7 @@
 
 ## 10. 测试
 - **Core**：`Matcher`（前缀、首字母、拼音全拼 / 首字母 / 混合、多关键词、高亮区间）、`Pinyin`（多音字、生僻字）、`LauncherQuery`（关键字、过滤前缀）、`UsageRanker`（衰减、推荐）、计算器解析器、双击 Ctrl 状态机（喂按键序列）。
-- **Data**：迁移 V2 → V3、usage 读写、`file_index` 的 FTS 查询。
+- **Data**：迁移 V2 → V3、usage 读写、`FileIndexStore`（`file_index` 的 LIKE 查询、损坏后重建）。
 - **Platform**：`AppCatalog` 在 CI 机器上至少能列出若干开始菜单项；`ExplorerWindows` 在没有资源管理器窗口时返回空且不抛异常；`EverythingClient` 在 Everything 未运行时返回“不可用”；用测试程序弹出 `GetOpenFileNameW` 和 `IFileOpenDialog`，验证 `FileDialogWatcher` 能识别、`FileDialogNavigator` 能跳转。
 - **CI 冒烟**：`CLIPNEST_SNAPSHOT` 增加启动器窗口的截图。
 - **手测清单**：记事本、Office、Chrome、Photoshop 类程序的打开/保存对话框；Windows 11 资源管理器多标签；多显示器不同 DPI；管理员程序的对话框；全屏游戏里双击 Ctrl；中文输入法打开时双击 Ctrl。
@@ -147,6 +147,7 @@
 ### 实现阶段
 
 - **Everything 搜索超时**：单一约 80 ms 的截止时间（计划为 200 ms）；超时后的 3 秒内改用 ClipNest 自己的索引作为后备。
+- **文件索引在独立的 `fileindex.db` 里**（不在 `clipnest.db`）：不进备份、启动时不做完整性检查、损坏就删除重建（下次扫描会补回来）。`clipnest.db` 的 V3 只新增 `launcher_usage`（并 `DROP TABLE IF EXISTS file_index`，清掉跑过早期 V3 的开发库）。这样大索引不会拖慢 `clipnest.db` 的启动检查、不会把所有被索引的路径带进备份、索引损坏也不会连累剪贴板历史，搜索也不再和仓库共用一把锁。扫描线程枚举目录时是低优先级，写库时临时提到普通优先级。
 - **自带索引**也会索引 OneDrive 占位文件（reparse point），但不会进入符号链接 / 目录联接（junction）。
 - **使用频率排序**：每次新选择之前先对计数做衰减（用户决定）。
 - **自定义命令参数**：参数先分词，每个替换值再单独加引号；目标为 cmd / .bat / .cmd 时，含 cmd 元字符的文本会被拒绝；URL 命令对值做 URL 编码，且只打开一个 URL。

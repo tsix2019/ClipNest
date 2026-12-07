@@ -52,6 +52,7 @@ public sealed unsafe class OverlayWindow : IDisposable
     private readonly IOverlayInput _input;
     private readonly RectI _bounds;
     private readonly Tween _alpha = new(0);
+    private nint _previousForeground;
 
     public OverlayWindow(RectI bounds, IOverlayInput input)
     {
@@ -85,6 +86,7 @@ public sealed unsafe class OverlayWindow : IDisposable
 
     public void Show()
     {
+        _previousForeground = GetForegroundWindow();
         // Fade in: the frozen frame looks like the live screen, so this reads as the screen dimming smoothly.
         SetLayeredWindowAttributes(Handle, 0, 0, LWA_ALPHA);
         _alpha.Set(0);
@@ -163,6 +165,10 @@ public sealed unsafe class OverlayWindow : IDisposable
         var h = Handle;
         Handle = 0;
         Windows.Remove(h);
+        // Give the keyboard back to the app that had it before the screenshot (otherwise Windows may pick the
+        // taskbar, and typing right after a screenshot goes nowhere). We are foreground, so this is allowed.
+        var previous = _previousForeground;
+        if (previous != 0 && previous != h && IsWindow(previous) && GetForegroundWindow() == h) SetForegroundWindow(previous);
         DestroyWindow(h);
     }
 

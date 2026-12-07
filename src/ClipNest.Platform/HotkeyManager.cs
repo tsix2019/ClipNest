@@ -6,6 +6,10 @@ namespace ClipNest.Platform;
 /// <summary>System-wide hotkeys via <c>RegisterHotKey</c>. <see cref="Pressed"/> fires on the UI thread.</summary>
 public sealed class HotkeyManager : IDisposable
 {
+    private const uint MOD_ALT = 0x0001;
+    private const uint MOD_WIN = 0x0008;
+    private const ushort VK_NONE = 0xFF; // unassigned key
+
     private readonly MessageWindow _window;
     private readonly HashSet<int> _registered = [];
 
@@ -46,6 +50,10 @@ public sealed class HotkeyManager : IDisposable
     {
         result = 0;
         if (msg != User32.WM_HOTKEY) return false;
+        // RegisterHotKey swallows the main key, so the foreground app sees Alt (or Win) pressed and released on its
+        // own: Alt then opens its menu / key tips and Win opens Start. Tapping an unassigned key while the modifier
+        // is still held cancels that, the same trick WinVHook uses for Win+V.
+        if (((uint)lParam & (MOD_ALT | MOD_WIN)) != 0) PasteInjector.TapKey(VK_NONE);
         Pressed?.Invoke((int)wParam);
         return true;
     }

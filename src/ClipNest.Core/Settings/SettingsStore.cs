@@ -48,6 +48,18 @@ public sealed class SettingsStore(string path)
         s.PanelHeight = Math.Clamp(double.IsFinite(s.PanelHeight) ? s.PanelHeight : 320, 200, 520);
         if (!HotkeyGesture.TryParse(s.PanelHotkey, out _)) s.PanelHotkey = "Ctrl+Shift+V";
         if (!HotkeyGesture.TryParse(s.StackHotkey, out _)) s.StackHotkey = "Ctrl+Shift+C";
+        s.DoubleCtrlIntervalMs = Math.Clamp(s.DoubleCtrlIntervalMs, 150, 600);
+        s.LauncherDisabledSources ??= [];
+        s.WebSearches ??= Launcher.WebSearchEngine.Defaults();
+        s.WebSearches.RemoveAll(e => e is null || !e.IsValid);
+        s.CustomCommands ??= [];
+        s.CustomCommands.RemoveAll(c => c is null || !c.IsValid);
+        s.FileIndexFolders ??= [];
+        s.FileIndexExcludes ??= [];
+        s.LauncherHotkey ??= "";
+        if (s.LauncherHotkey.Length > 0 && !HotkeyGesture.TryParse(s.LauncherHotkey, out _)) s.LauncherHotkey = "";
+        s.DialogJumpHotkey ??= "Ctrl+G";
+        if (s.DialogJumpHotkey.Length > 0 && !HotkeyGesture.TryParse(s.DialogJumpHotkey, out _)) s.DialogJumpHotkey = "Ctrl+G";
         return s;
     }
 }

@@ -1,3 +1,5 @@
+using ClipNest.Core.Launcher;
+
 namespace ClipNest.Core.Settings;
 
 /// <summary>User preferences persisted as <c>settings.json</c>.</summary>
@@ -96,10 +98,60 @@ public sealed class AppSettings
     /// <summary>Interface font family; null = the system font.</summary>
     public string? FontFamily { get; set; }
 
+    // ---------- launcher ----------
+
+    /// <summary>Double-tapping Ctrl opens the launcher.</summary>
+    public bool LauncherDoubleCtrl { get; set; } = true;
+
+    /// <summary>Longest gap between the two Ctrl taps (150–600 ms).</summary>
+    public int DoubleCtrlIntervalMs { get; set; } = 300;
+
+    /// <summary>Optional global hotkey for the launcher ("" = none).</summary>
+    public string LauncherHotkey { get; set; } = "";
+
+    /// <summary>Ignore the double Ctrl while a full-screen app (game, video, presentation) is in front.</summary>
+    public bool LauncherOffInFullScreen { get; set; } = true;
+
+    /// <summary>Result sources switched off: apps, commands, clipboard, calculator, web, files, custom, ai.</summary>
+    public List<string> LauncherDisabledSources { get; set; } = [];
+
+    public List<WebSearchEngine> WebSearches { get; set; } = WebSearchEngine.Defaults();
+
+    /// <summary>Keyword of the engine used by "Search the web for …" when nothing else matches.</summary>
+    public string DefaultWebSearch { get; set; } = "bing";
+
+    public List<CustomCommand> CustomCommands { get; set; } = [];
+
+    /// <summary>Search files with Everything (voidtools) when it is running.</summary>
+    public bool UseEverything { get; set; } = true;
+
+    /// <summary>Folders ClipNest indexes itself; empty = Desktop, Documents, Downloads and the Start menu.</summary>
+    public List<string> FileIndexFolders { get; set; } = [];
+
+    /// <summary>Folder names skipped while indexing (case-insensitive).</summary>
+    public List<string> FileIndexExcludes { get; set; } = ["node_modules", ".git", ".svn", ".hg", "__pycache__", "$RECYCLE.BIN"];
+
+    // ---------- dialog jump ----------
+
+    /// <summary>Open/Save dialogs show a bar with folders to jump to.</summary>
+    public bool DialogJumpEnabled { get; set; } = true;
+
+    /// <summary>Jumps the dialog to the first suggested folder (registered only while a dialog is in front).</summary>
+    public string DialogJumpHotkey { get; set; } = "Ctrl+G";
+
+    /// <summary>Jump to the first suggestion as soon as a dialog opens.</summary>
+    public bool DialogJumpAuto { get; set; }
+
+    /// <summary>Folders of recently copied files are suggested too.</summary>
+    public bool DialogJumpFromClips { get; set; } = true;
+
     public bool OnboardingDone { get; set; }
 
     public bool IsIgnored(string? exePath) =>
         exePath is not null && IgnoredApps.Exists(p => string.Equals(p, exePath, StringComparison.OrdinalIgnoreCase));
+
+    public bool IsLauncherSourceOn(string id) =>
+        !LauncherDisabledSources.Exists(s => string.Equals(s, id, StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>Where the panel docks. Persisted by name.</summary>

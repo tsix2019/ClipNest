@@ -76,4 +76,39 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal("Ctrl+Shift+V", s.PanelHotkey);
         Assert.NotNull(s.IgnoredApps);
     }
+
+    [Fact]
+    public void Launcher_defaults()
+    {
+        var s = new SettingsStore(_path).Load();
+        Assert.True(s.LauncherDoubleCtrl);
+        Assert.Equal(300, s.DoubleCtrlIntervalMs);
+        Assert.Equal("", s.LauncherHotkey);
+        Assert.Equal("Ctrl+G", s.DialogJumpHotkey);
+        Assert.Contains(s.WebSearches, e => e.Keyword == "bd");
+        Assert.True(s.IsLauncherSourceOn("files"));
+    }
+
+    [Fact]
+    public void Launcher_settings_roundtrip_and_sanitize()
+    {
+        var store = new SettingsStore(_path);
+        var s = store.Load();
+        var defaultCount = s.WebSearches.Count;
+        s.DoubleCtrlIntervalMs = 5000;
+        s.WebSearches.Add(new Core.Launcher.WebSearchEngine { Keyword = "bad", Name = "x", Url = "no-placeholder" });
+        s.WebSearches.Add(new Core.Launcher.WebSearchEngine { Keyword = "ok", Name = "Ok", Url = "https://example.com/?q={q}" });
+        s.CustomCommands.Add(new Core.Launcher.CustomCommand { Name = "notes", Program = "notepad.exe", Arguments = "{query}" });
+        s.LauncherDisabledSources.Add("ai");
+        s.DialogJumpHotkey = "nonsense";
+        store.Save(s);
+
+        var back = new SettingsStore(_path).Load();
+        Assert.Equal(600, back.DoubleCtrlIntervalMs);
+        Assert.DoesNotContain(back.WebSearches, e => e.Keyword == "bad");
+        Assert.Equal(defaultCount + 1, back.WebSearches.Count); // defaults not duplicated by the deserializer
+        Assert.Equal("notepad.exe", back.CustomCommands.Single().Program);
+        Assert.False(back.IsLauncherSourceOn("ai"));
+        Assert.Equal("Ctrl+G", back.DialogJumpHotkey);
+    }
 }

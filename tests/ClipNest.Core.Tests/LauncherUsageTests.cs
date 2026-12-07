@@ -39,9 +39,52 @@ public class LauncherUsageTests
         Assert.Equal(["b", "a", "c"], r.Recommend(3, Now));
     }
 
+    [Fact]
+    public void Old_heavy_use_plus_one_new_pick_ranks_below_steady_recent_use()
+    {
+        var r = new UsageRanker([new UsageStat("A", "", 10, Now.AddDays(-60)), new UsageStat("B", "", 5, Now)]);
+        var rowsA = r.Record("A", "", Now);
+        Assert.Equal(2, rowsA.Single().Count);
+        Assert.True(r.Boost("A", "", Now) < r.Boost("B", "", Now));
+    }
+
+    [Fact]
+    public void Record_returns_overall_and_prefix_rows()
+    {
+        var r = new UsageRanker([]);
+        var rows = r.Record("k", "vsc", Now);
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(new UsageStat("k", "", 1, Now), rows[0]);
+        Assert.Equal(new UsageStat("k", "vsc", 1, Now), rows[1]);
+    }
+
+    [Fact]
+    public void Record_with_empty_query_returns_only_overall_row()
+    {
+        var r = new UsageRanker([]);
+        var rows = r.Record("k", "", Now);
+        Assert.Equal(new UsageStat("k", "", 1, Now), rows.Single());
+    }
+
+    [Fact]
+    public void Record_counts_a_fresh_key_up_from_one()
+    {
+        var r = new UsageRanker([]);
+        r.Record("k", "", Now);
+        Assert.Equal(2, r.Record("k", "", Now).Single().Count);
+    }
+
     [Theory]
     [InlineData("  VSCode ", "vsc")]
     [InlineData("微信", "微信")]
     [InlineData("", "")]
     public void Prefix(string query, string expected) => Assert.Equal(expected, UsageRanker.PrefixOf(query));
+
+    [Fact]
+    public void Prefix_does_not_split_a_surrogate_pair()
+    {
+        var result = UsageRanker.PrefixOf("𠀀𠀁x");
+        Assert.Equal("𠀀", result);
+        Assert.False(char.IsHighSurrogate(result[^1]));
+    }
 }

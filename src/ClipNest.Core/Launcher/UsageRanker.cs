@@ -20,7 +20,10 @@ public sealed class UsageRanker
     public static string PrefixOf(string query)
     {
         var q = query.Trim().ToLowerInvariant();
-        return q.Length <= 3 ? q : q[..3];
+        var n = Math.Min(3, q.Length);
+        // Do not cut a surrogate pair in half: drop the lone high surrogate at the cut.
+        if (n == 3 && char.IsHighSurrogate(q[2])) n = 2;
+        return q[..n];
     }
 
     public double Boost(string key, string query, DateTimeOffset now)
@@ -35,13 +38,15 @@ public sealed class UsageRanker
         }
     }
 
-    public void Record(string key, string query, DateTimeOffset now)
+    /// <returns>The updated rows: the overall row, plus the prefix row when the query has a non-empty prefix.</returns>
+    public IReadOnlyList<UsageStat> Record(string key, string query, DateTimeOffset now)
     {
         lock (_lock)
         {
-            Bump(key, "", now);
+            var rows = new List<UsageStat> { Bump(key, "", now) };
             var prefix = PrefixOf(query);
-            if (prefix.Length > 0) Bump(key, prefix, now);
+            if (prefix.Length > 0) rows.Add(Bump(key, prefix, now));
+            return rows;
         }
     }
 
@@ -60,10 +65,13 @@ public sealed class UsageRanker
         lock (_lock) _stats.Clear();
     }
 
-    private void Bump(string key, string prefix, DateTimeOffset now)
+    /// <summary>Decays the existing count to its current weight, adds the new pick, and stores the row.</summary>
+    private UsageStat Bump(string key, string prefix, DateTimeOffset now)
     {
-        var count = _stats.TryGetValue((key, prefix), out var s) ? s.Count + 1 : 1;
-        _stats[(key, prefix)] = new UsageStat(key, prefix, count, now);
+        var count = _stats.TryGetValue((key, prefix), out var s) ? (int)Math.Round(Weight(s, now)) + 1 : 1;
+        var updated = new UsageStat(key, prefix, count, now);
+        _stats[(key, prefix)] = updated;
+        return updated;
     }
 
     private static double Weight(UsageStat s, DateTimeOffset now) =>

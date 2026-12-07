@@ -8,6 +8,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -22,7 +23,10 @@ namespace ClipNest.App.Views;
 /// <summary>The keyboard launcher: a search box with ranked results and an action menu. Created once, then shown/hidden.</summary>
 public sealed partial class LauncherWindow : Window
 {
+    private enum Filter { All, Apps, Files, Folders, Clipboard }
+
     private const double WidthDip = 680, BoxDip = 56, RowDip = 48, FooterDip = 28;
+    private const double ExpandedWidthDip = 960, ExpandedHeightDip = 620, PreviewDip = 320;
 
     private readonly AppHost _host;
     private readonly LauncherService _service;
@@ -42,6 +46,13 @@ public sealed partial class LauncherWindow : Window
     private readonly Stopwatch _sinceShow = new();
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _confirmTimer;
     private bool _shown;
+    private readonly StackPanel _filters = new() { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(14, 0, 14, 6), Visibility = Visibility.Collapsed };
+    private readonly Border _preview = new() { Width = PreviewDip, Padding = new Thickness(12), Visibility = Visibility.Collapsed };
+    private Filter _filter;
+    private bool _showPreview = true;
+    private CancellationTokenSource? _previewCts;
+
+    public bool Expanded { get; private set; }
 
     public LauncherWindow(AppHost host)
     {
@@ -81,14 +92,38 @@ public sealed partial class LauncherWindow : Window
         Grid.SetColumn(_box, 1);
         boxRow.Children.Add(_box);
 
+        var body = new Grid();
+        body.ColumnDefinitions.Add(new ColumnDefinition());
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        body.Children.Add(_scroll);
+        Grid.SetColumn(_preview, 1);
+        body.Children.Add(_preview);
+
+        foreach (var f in Enum.GetValues<Filter>())
+        {
+            var chip = new ToggleButton { Content = Loc.Get("Launcher_Filter" + f), IsChecked = f == Filter.All, Padding = new Thickness(10, 3, 10, 3) };
+            chip.Click += (_, _) => SetFilter(f);
+            _filters.Children.Add(chip);
+        }
+
+        var expand = new Button { Content = new FontIcon { Glyph = "\uE740", FontSize = 14 }, Background = null, BorderThickness = new Thickness(0) };
+        ToolTipService.SetToolTip(expand, Loc.Get("Launcher_Expand"));
+        expand.Click += (_, _) => ToggleExpanded();
+        boxRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(expand, 2);
+        boxRow.Children.Add(expand);
+
         var root = new Grid();
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition());
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // box
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // filters
+        root.RowDefinitions.Add(new RowDefinition());                            // results + preview
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(FooterDip) });
         root.Children.Add(boxRow);
-        Grid.SetRow(_scroll, 1);
-        root.Children.Add(_scroll);
-        Grid.SetRow(_footer, 2);
+        Grid.SetRow(_filters, 1);
+        root.Children.Add(_filters);
+        Grid.SetRow(body, 2);
+        root.Children.Add(body);
+        Grid.SetRow(_footer, 3);
         root.Children.Add(_footer);
         Content = root;
         ThemeManager.Register(this);
@@ -130,6 +165,13 @@ public sealed partial class LauncherWindow : Window
         _host.Injector.CaptureTarget(); // paste results go back to the app the user was in
         _service.Apps.RefreshIfStale();
         CloseMenu();
+        Expanded = false;
+        _filter = Filter.All;
+        _showPreview = true;
+        _filters.Visibility = Visibility.Collapsed;
+        _preview.Visibility = Visibility.Collapsed;
+        _preview.Child = null;
+        foreach (var (chip, f) in _filters.Children.OfType<ToggleButton>().Zip(Enum.GetValues<Filter>())) chip.IsChecked = f == Filter.All;
         _service.DialogTarget = _host.DialogJump.CurrentDialog;
         _box.PlaceholderText = Loc.Get(_service.DialogTarget != 0 ? "Launcher_ForDialog" : "Launcher_Placeholder");
         _box.Text = "";
@@ -151,6 +193,7 @@ public sealed partial class LauncherWindow : Window
         if (!_shown) return;
         _shown = false;
         _search?.Cancel();
+        _previewCts?.Cancel();
         _pendingConfirm = null;
         _confirmTimer.Stop();
         _service.DialogTarget = 0;
@@ -163,20 +206,26 @@ public sealed partial class LauncherWindow : Window
     {
         _search?.Cancel();
         var cts = _search = new CancellationTokenSource();
-        var query = _service.Parse(_box.Text);
+        var query = _service.Parse(EffectiveText());
         try
         {
-            await _service.SearchAsync(query, LauncherService.CompactLimit, items =>
+            await _service.SearchAsync(query, Expanded ? LauncherService.ExpandedLimit : LauncherService.CompactLimit, items =>
             {
                 if (cts.IsCancellationRequested) return;
+                if (Expanded && _filter == Filter.Apps) items = items.Where(i => i.Kind == LauncherItemKind.App).ToList();
                 var selectedKey = _selected < _items.Count ? _items[_selected].Key : null;
                 _items = items;
                 _selected = Math.Max(0, items.ToList().FindIndex(i => i.Key == selectedKey));
                 if (_menu is null) Render();
+                UpdatePreview();
             }, cts.Token);
             if (cts.IsCancellationRequested) return;
             await _service.ResolveIconsAsync(_items);
-            if (!cts.IsCancellationRequested && _menu is null) Render();
+            if (!cts.IsCancellationRequested && _menu is null)
+            {
+                Render();
+                UpdatePreview();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -327,8 +376,8 @@ public sealed partial class LauncherWindow : Window
     {
         var (work, scale) = DisplayHelper.GetCursorMonitor();
         var visibleRows = Math.Min(rows, LauncherService.CompactLimit);
-        var w = (int)(WidthDip * scale);
-        var h = (int)((BoxDip + visibleRows * RowDip + FooterDip + 8) * scale);
+        var w = (int)((Expanded ? ExpandedWidthDip : WidthDip) * scale);
+        var h = (int)((Expanded ? ExpandedHeightDip : BoxDip + visibleRows * RowDip + FooterDip + 8) * scale);
         var x = work.X + (work.Width - w) / 2;
         var y = work.Y + (int)(work.Height * 0.22);
         AppWindow.MoveAndResize(new RectInt32(x, y, w, h));
@@ -362,6 +411,11 @@ public sealed partial class LauncherWindow : Window
                 break;
             case VirtualKey.Enter when alt:
                 ToggleExpanded();
+                break;
+            case VirtualKey.P when alt && Expanded:
+                _showPreview = !_showPreview;
+                _preview.Visibility = _showPreview ? Visibility.Visible : Visibility.Collapsed;
+                UpdatePreview();
                 break;
             case VirtualKey.Enter when _menu is not null:
                 if (_selected < _menu.Count) Fire(RunAsync(_menuItem!, _menu[_selected]), "Launcher run");
@@ -407,6 +461,8 @@ public sealed partial class LauncherWindow : Window
         _selected = (_selected + delta + count) % count;
         _pendingConfirm = null;
         Render();
+        if (_menu is null && _selected < _rows.Children.Count) ((FrameworkElement)_rows.Children[_selected]).StartBringIntoView();
+        UpdatePreview();
     }
 
     private void OpenMenu()
@@ -425,6 +481,7 @@ public sealed partial class LauncherWindow : Window
         _menu = null;
         _menuItem = null;
         Render();
+        UpdatePreview();
     }
 
     private Task RunDefaultAsync() => RunShortcutAsync("Enter");
@@ -460,6 +517,125 @@ public sealed partial class LauncherWindow : Window
         await _service.RunAsync(item, action, text);
     }
 
-    /// <summary>Expanded mode arrives in Task 19.</summary>
-    private void ToggleExpanded() { }
+    // ---------- expanded mode ----------
+
+    private void ToggleExpanded()
+    {
+        Expanded = !Expanded;
+        _filters.Visibility = Expanded ? Visibility.Visible : Visibility.Collapsed;
+        _preview.Visibility = Expanded && _showPreview ? Visibility.Visible : Visibility.Collapsed;
+        if (!Expanded) _preview.Child = null;
+        Resize(Math.Max(1, _items.Count));
+        Fire(SearchAsync(), "Launcher search");
+    }
+
+    private void SetFilter(Filter filter)
+    {
+        _filter = filter;
+        foreach (var (chip, f) in _filters.Children.OfType<ToggleButton>().Zip(Enum.GetValues<Filter>())) chip.IsChecked = f == filter;
+        Fire(SearchAsync(), "Launcher search");
+        _box.Focus(FocusState.Programmatic);
+    }
+
+    private string EffectiveText() => (Expanded ? _filter : Filter.All) switch
+    {
+        Filter.Files => "f " + _box.Text,
+        Filter.Folders => "folder: " + _box.Text,
+        Filter.Clipboard => "clip " + _box.Text,
+        _ => _box.Text,
+    };
+
+    // ---------- preview ----------
+
+    private static readonly HashSet<string> ImageExts = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp" };
+    private static readonly HashSet<string> TextExts = new(StringComparer.OrdinalIgnoreCase)
+        { ".txt", ".md", ".json", ".xml", ".cs", ".py", ".js", ".ts", ".log", ".ini", ".yaml", ".yml", ".csv" };
+
+    private void UpdatePreview()
+    {
+        if (_menu is not null) return; // the preview stays on the item whose menu is open
+        _previewCts?.Cancel();
+        if (!Expanded || !_showPreview || _selected >= _items.Count)
+        {
+            _preview.Child = null;
+            return;
+        }
+        var cts = _previewCts = new CancellationTokenSource();
+        Fire(ShowPreviewAsync(_items[_selected], cts), "Launcher preview");
+    }
+
+    private async Task ShowPreviewAsync(LauncherItem item, CancellationTokenSource cts)
+    {
+        UIElement content;
+        try
+        {
+            content = await BuildPreviewAsync(item, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception e)
+        {
+            Log.Warn($"Launcher preview of {item.Path ?? item.Key} failed: {e.Message}");
+            content = new TextBlock { Text = e.Message, TextWrapping = TextWrapping.Wrap, Opacity = 0.6 };
+        }
+        if (!cts.IsCancellationRequested && _shown) _preview.Child = content;
+    }
+
+    private async Task<UIElement> BuildPreviewAsync(LauncherItem item, CancellationToken ct)
+    {
+        if (item.Payload is Core.ClipItem clip)
+        {
+            if (clip.Kind == Core.ClipKind.Image && _host.ThumbnailPath(clip) is { } thumb && File.Exists(thumb)) return Picture(thumb);
+            return Text(clip.Text is { Length: > 4096 } t ? t[..4096] : clip.Text ?? "");
+        }
+        if (item.Path is not { } path) return Text(item.Subtitle);
+        if (item.Kind == LauncherItemKind.Folder)
+        {
+            var names = await Task.Run(() =>
+            {
+                var list = new List<string>();
+                foreach (var entry in new DirectoryInfo(path).EnumerateFileSystemInfos())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    list.Add(entry is DirectoryInfo ? entry.Name + "\\" : entry.Name);
+                    if (list.Count == 50) break;
+                }
+                return list;
+            }, ct);
+            return Text(string.Join('\n', names));
+        }
+        var ext = Path.GetExtension(path);
+        if (ImageExts.Contains(ext) && await Task.Run(() => File.Exists(path), ct)) return Picture(path);
+        if (TextExts.Contains(ext))
+        {
+            var text = await Task.Run(() =>
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true);
+                var buffer = new char[4096];
+                return new string(buffer, 0, reader.ReadBlock(buffer, 0, buffer.Length));
+            }, ct);
+            return Text(text);
+        }
+        var (size, modified) = await Task.Run(() => new FileInfo(path) is { Exists: true } f ? (f.Length, (DateTime?)f.LastWriteTime) : (0L, null), ct);
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(Icon(item));
+        panel.Children.Add(new TextBlock { Text = path, TextWrapping = TextWrapping.Wrap });
+        if (modified is { } time)
+            panel.Children.Add(new TextBlock { Text = Loc.Format("Launcher_PreviewSize", FormatSize(size), time.ToString("g", Loc.Culture)), Opacity = 0.6 });
+        return panel;
+    }
+
+    private static UIElement Picture(string file) =>
+        new Image { Source = new BitmapImage(new Uri(file)) { DecodePixelWidth = 600 }, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Top };
+
+    private static UIElement Text(string text) => new ScrollViewer
+    {
+        Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 12, IsTextSelectionEnabled = true },
+    };
+
+    private static string FormatSize(long bytes) =>
+        bytes < 1024 ? $"{bytes} B" : bytes < 1 << 20 ? $"{bytes / 1024.0:0.#} KB" : bytes < 1 << 30 ? $"{bytes / 1048576.0:0.#} MB" : $"{bytes / 1073741824.0:0.##} GB";
 }

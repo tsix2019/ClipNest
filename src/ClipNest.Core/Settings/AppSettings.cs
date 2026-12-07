@@ -28,6 +28,24 @@ public sealed class AppSettings
     public bool RunAsAdmin { get; set; }
     public string StackHotkey { get; set; } = "Ctrl+Shift+C";
 
+    /// <summary>Starts a screenshot (empty = no hotkey).</summary>
+    public string CaptureHotkey { get; set; } = "F1";
+
+    /// <summary>Where Ctrl+Shift+S saves screenshots; empty = Pictures\ClipNest.</summary>
+    public string ScreenshotFolder { get; set; } = "";
+
+    /// <summary>"png" or "jpg".</summary>
+    public string ScreenshotFormat { get; set; } = "png";
+
+    /// <summary>Copied and saved screenshots are recorded in the history.</summary>
+    public bool ScreenshotsToHistory { get; set; } = true;
+
+    /// <summary>Include the mouse pointer in screenshots.</summary>
+    public bool CaptureCursor { get; set; }
+
+    /// <summary>Show the pixel magnifier while selecting.</summary>
+    public bool ShowMagnifier { get; set; } = true;
+
     /// <summary>Executable paths (case-insensitive) whose copies are never recorded.</summary>
     public List<string> IgnoredApps { get; set; } = [];
 

@@ -1,0 +1,222 @@
+using System.Runtime.InteropServices;
+using ClipNest.Core.Capture;
+using ClipNest.Platform.Native;
+using static ClipNest.Platform.Native.User32;
+
+namespace ClipNest.Platform.Capture;
+
+public enum MouseButton
+{
+    Left,
+    Right,
+    Middle,
+}
+
+/// <summary>Receives the overlay window's input and paint requests (client coordinates, physical pixels).</summary>
+public interface IOverlayInput
+{
+    void OnPaint(nint hdc, RectI dirty);
+
+    void OnMouseDown(PointI p, MouseButton button, bool doubleClick);
+
+    void OnMouseMove(PointI p);
+
+    void OnMouseUp(PointI p, MouseButton button);
+
+    void OnWheel(PointI p, int delta);
+
+    void OnKeyDown(int vk, bool repeat);
+
+    void OnChar(char c);
+
+    /// <summary>Returns the IDC_* cursor to show at <paramref name="p"/>.</summary>
+    int CursorAt(PointI p);
+
+    /// <summary>The window lost mouse capture or was deactivated: cancel any drag.</summary>
+    void OnCaptureLost();
+}
+
+/// <summary>
+/// A borderless topmost popup covering <c>bounds</c> (the virtual desktop), painted entirely by its
+/// <see cref="IOverlayInput"/>. Lives on the creating thread, which must pump messages (the UI thread).
+/// </summary>
+public sealed unsafe class OverlayWindow : IDisposable
+{
+    private const string ClassName = "ClipNest.CaptureOverlay";
+    private static readonly Dictionary<nint, OverlayWindow> Windows = [];
+    private static bool _registered;
+
+    private readonly IOverlayInput _input;
+    private readonly RectI _bounds;
+
+    public OverlayWindow(RectI bounds, IOverlayInput input)
+    {
+        _bounds = bounds;
+        _input = input;
+        var hInstance = Kernel32.GetModuleHandleW(null);
+        if (!_registered)
+        {
+            fixed (char* name = ClassName)
+            {
+                var wc = new WNDCLASSEXW
+                {
+                    cbSize = (uint)sizeof(WNDCLASSEXW),
+                    style = CS_DBLCLKS,
+                    lpfnWndProc = &WndProc,
+                    hInstance = hInstance,
+                    lpszClassName = name,
+                };
+                if (RegisterClassExW(in wc) == 0)
+                    throw new InvalidOperationException($"RegisterClassEx failed: {Marshal.GetLastPInvokeError()}");
+            }
+            _registered = true;
+        }
+        Handle = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, ClassName, "ClipNest Capture", WS_POPUP,
+            bounds.X, bounds.Y, bounds.Width, bounds.Height, 0, 0, hInstance, 0);
+        if (Handle == 0) throw new InvalidOperationException($"CreateWindowEx failed: {Marshal.GetLastPInvokeError()}");
+        Windows[Handle] = this;
+    }
+
+    public nint Handle { get; private set; }
+
+    public void Show()
+    {
+        SetWindowPos(Handle, HWND_TOPMOST, _bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, SWP_SHOWWINDOW);
+        UpdateWindow(Handle);
+        WindowStyler.BringToFront(Handle);
+        SetFocus(Handle);
+    }
+
+    public void Invalidate(RectI r)
+    {
+        if (Handle == 0 || r.IsEmpty) return;
+        var rect = new RECT { Left = r.X, Top = r.Y, Right = r.Right, Bottom = r.Bottom };
+        InvalidateRect(Handle, &rect, false);
+    }
+
+    public void InvalidateAll()
+    {
+        if (Handle != 0) InvalidateRect(Handle, null, false);
+    }
+
+    public void CaptureMouse(bool on)
+    {
+        if (on) SetCapture(Handle);
+        else ReleaseCapture();
+    }
+
+    /// <summary>Puts the IME composition and candidate windows at the text caret (client coordinates).</summary>
+    public void SetImePosition(PointI caret, int lineHeight)
+    {
+        var imc = Imm32.ImmGetContext(Handle);
+        if (imc == 0) return;
+        var pt = new POINT { X = caret.X, Y = caret.Y };
+        Imm32.ImmSetCompositionWindow(imc, new Imm32.COMPOSITIONFORM { dwStyle = Imm32.CFS_POINT, ptCurrentPos = pt });
+        var below = new POINT { X = caret.X, Y = caret.Y + lineHeight };
+        Imm32.ImmSetCandidateWindow(imc, new Imm32.CANDIDATEFORM { dwIndex = 0, dwStyle = Imm32.CFS_CANDIDATEPOS, ptCurrentPos = below });
+        Imm32.ImmReleaseContext(Handle, imc);
+    }
+
+    public static bool IsKeyDown(int vk) => (GetKeyState(vk) & 0x8000) != 0;
+
+    public static bool Ctrl => IsKeyDown(0x11);
+
+    public static bool Shift => IsKeyDown(0x10);
+
+    public static bool Alt => IsKeyDown(0x12);
+
+    /// <summary>Moves the mouse pointer by (dx, dy) pixels (arrow keys before a selection exists).</summary>
+    public static void NudgeCursor(int dx, int dy)
+    {
+        if (GetCursorPos(out var p)) SetCursorPos(p.X + dx, p.Y + dy);
+    }
+
+    public static PointI CursorPosition() => GetCursorPos(out var p) ? new PointI(p.X, p.Y) : default;
+
+    public void ShowError(string text) => MessageBoxW(Handle, text, "ClipNest", 0x10 /* MB_ICONERROR */);
+
+    public void Dispose()
+    {
+        if (Handle == 0) return;
+        var h = Handle;
+        Handle = 0;
+        Windows.Remove(h);
+        DestroyWindow(h);
+    }
+
+    private static PointI Point(nint lParam) => new((short)(lParam & 0xFFFF), (short)((lParam >> 16) & 0xFFFF));
+
+    [UnmanagedCallersOnly]
+    private static nint WndProc(nint hwnd, uint msg, nint wParam, nint lParam)
+    {
+        if (!Windows.TryGetValue(hwnd, out var w)) return DefWindowProcW(hwnd, msg, wParam, lParam);
+        try
+        {
+            switch (msg)
+            {
+                case WM_PAINT:
+                {
+                    var hdc = BeginPaint(hwnd, out var ps);
+                    var r = ps.rcPaint;
+                    w._input.OnPaint(hdc, new RectI(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top));
+                    EndPaint(hwnd, in ps);
+                    return 0;
+                }
+                case WM_ERASEBKGND:
+                    return 1;
+                case WM_LBUTTONDOWN:
+                    w._input.OnMouseDown(Point(lParam), MouseButton.Left, false);
+                    return 0;
+                case WM_LBUTTONDBLCLK:
+                    w._input.OnMouseDown(Point(lParam), MouseButton.Left, true);
+                    return 0;
+                case WM_RBUTTONDOWN:
+                    w._input.OnMouseDown(Point(lParam), MouseButton.Right, false);
+                    return 0;
+                case WM_MBUTTONDOWN:
+                    w._input.OnMouseDown(Point(lParam), MouseButton.Middle, false);
+                    return 0;
+                case WM_MOUSEMOVE:
+                    w._input.OnMouseMove(Point(lParam));
+                    return 0;
+                case WM_LBUTTONUP:
+                    w._input.OnMouseUp(Point(lParam), MouseButton.Left);
+                    return 0;
+                case WM_RBUTTONUP:
+                    w._input.OnMouseUp(Point(lParam), MouseButton.Right);
+                    return 0;
+                case WM_MOUSEWHEEL:
+                {
+                    // Wheel coordinates are screen coordinates.
+                    var screen = Point(lParam);
+                    w._input.OnWheel(new PointI(screen.X - w._bounds.X, screen.Y - w._bounds.Y), (short)((wParam >> 16) & 0xFFFF));
+                    return 0;
+                }
+                case WM_KEYDOWN or WM_SYSKEYDOWN:
+                    w._input.OnKeyDown((int)wParam, (lParam & (1 << 30)) != 0);
+                    return 0;
+                case WM_CHAR:
+                    w._input.OnChar((char)wParam);
+                    return 0;
+                case WM_SETCURSOR:
+                {
+                    if ((lParam & 0xFFFF) != 1 /* HTCLIENT */) break;
+                    var p = CursorPosition();
+                    var id = w._input.CursorAt(new PointI(p.X - w._bounds.X, p.Y - w._bounds.Y));
+                    SetCursor(LoadCursorW(0, id));
+                    return 1;
+                }
+                case WM_CAPTURECHANGED:
+                    w._input.OnCaptureLost();
+                    return 0;
+                case WM_IME_STARTCOMPOSITION:
+                    break; // the session already placed the IME window; let Windows show it
+            }
+        }
+        catch (Exception e)
+        {
+            Log.Error("Capture overlay", e);
+        }
+        return DefWindowProcW(hwnd, msg, wParam, lParam);
+    }
+}

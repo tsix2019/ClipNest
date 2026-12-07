@@ -40,6 +40,7 @@ public sealed partial class SettingsWindow : Window
 
         PanelHotkeyBox.GestureChanged += PanelHotkeyBox_GestureChanged;
         StackHotkeyBox.GestureChanged += StackHotkeyBox_GestureChanged;
+        CaptureHotkeyBox.GestureChanged += CaptureHotkeyBox_GestureChanged;
         HotkeyBox.RecordingChanged += OnHotkeyRecording;
         host.PauseChanged += SyncPause;
         ThemeManager.Changed += RefreshIgnoredApps; // rows use code-built brushes
@@ -107,6 +108,14 @@ public sealed partial class SettingsWindow : Window
         WinVToggle.IsOn = s.UseWinV;
         AdminToggle.IsOn = s.RunAsAdmin && AppHost.CanRunAsAdmin;
         AdminToggle.IsEnabled = AppHost.CanRunAsAdmin;
+        HotkeyGesture.TryParse(s.CaptureHotkey, out var capture);
+        CaptureHotkeyBox.Gesture = capture;
+        ShowScreenshotFolder();
+        ScreenshotFormatBox.SelectedIndex = string.Equals(s.ScreenshotFormat, "jpg", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        ScreenshotHistoryToggle.IsOn = s.ScreenshotsToHistory;
+        CaptureCursorToggle.IsOn = s.CaptureCursor;
+        MagnifierToggle.IsOn = s.ShowMagnifier;
+        CaptureKeysHelp.Text = Loc.Get("Settings_CaptureKeysHelp");
         KeysHelp.Text = Loc.Get("Settings_KeysHelp");
 
         ConfidentialToggle.IsOn = s.IgnoreConfidential;
@@ -130,6 +139,7 @@ public sealed partial class SettingsWindow : Window
         var tag = (args.SelectedItem as NavigationViewItem)?.Tag as string;
         GeneralPage.Visibility = tag == "General" ? Visibility.Visible : Visibility.Collapsed;
         ShortcutsPage.Visibility = tag == "Shortcuts" ? Visibility.Visible : Visibility.Collapsed;
+        ScreenshotPage.Visibility = tag == "Screenshot" ? Visibility.Visible : Visibility.Collapsed;
         PrivacyPage.Visibility = tag == "Privacy" ? Visibility.Visible : Visibility.Collapsed;
         AboutPage.Visibility = tag == "About" ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -287,6 +297,7 @@ public sealed partial class SettingsWindow : Window
         {
             _host.Hotkeys.Unregister(AppHost.PanelHotkeyId);
             _host.Hotkeys.Unregister(AppHost.StackHotkeyId);
+            _host.Hotkeys.Unregister(AppHost.CaptureHotkeyId);
         }
         else
         {
@@ -298,7 +309,11 @@ public sealed partial class SettingsWindow : Window
     {
         PanelHotkeyBox.CancelRecording();
         StackHotkeyBox.CancelRecording();
+        CaptureHotkeyBox.CancelRecording();
     }
+
+    private void CaptureHotkeyBox_GestureChanged(object? sender, HotkeyGesture gesture) =>
+        ApplyHotkey(CaptureHotkeyBox, gesture, () => _host.Settings.CaptureHotkey, v => _host.Settings.CaptureHotkey = v);
 
     private void PanelHotkeyBox_GestureChanged(object? sender, HotkeyGesture gesture) =>
         ApplyHotkey(PanelHotkeyBox, gesture, () => _host.Settings.PanelHotkey, v => _host.Settings.PanelHotkey = v);
@@ -311,7 +326,8 @@ public sealed partial class SettingsWindow : Window
     {
         var previous = get();
         set(gesture.ToString());
-        var failed = _host.RegisterHotkeys().Count > 0;
+        // Only this shortcut matters here: another one may already be taken by some other app.
+        var failed = _host.RegisterHotkeys().Contains(gesture.ToString());
         if (failed)
         {
             set(previous);
@@ -348,12 +364,77 @@ public sealed partial class SettingsWindow : Window
         var defaults = new Core.Settings.AppSettings();
         _host.Settings.PanelHotkey = defaults.PanelHotkey;
         _host.Settings.StackHotkey = defaults.StackHotkey;
+        _host.Settings.CaptureHotkey = defaults.CaptureHotkey;
         Save();
         HotkeyGesture.TryParse(defaults.PanelHotkey, out var panel);
         HotkeyGesture.TryParse(defaults.StackHotkey, out var stack);
+        HotkeyGesture.TryParse(defaults.CaptureHotkey, out var capture);
         PanelHotkeyBox.Gesture = panel;
         StackHotkeyBox.Gesture = stack;
+        CaptureHotkeyBox.Gesture = capture;
         HotkeyError.IsOpen = _host.RegisterHotkeys().Count > 0;
+    }
+
+    // ---------- screenshot ----------
+
+    private void ShowScreenshotFolder()
+    {
+        ScreenshotFolderText.Text = _host.Capture.Folder;
+        ToolTipService.SetToolTip(ScreenshotFolderText, _host.Capture.Folder);
+    }
+
+    private async void ScreenshotFolderChange_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.PicturesLibrary };
+        picker.FileTypeFilter.Add("*");
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        var folder = await picker.PickSingleFolderAsync();
+        if (folder is null) return;
+        _host.Settings.ScreenshotFolder = folder.Path;
+        Save();
+        ShowScreenshotFolder();
+    }
+
+    private void ScreenshotFolderOpen_Click(object sender, RoutedEventArgs e)
+    {
+        var folder = _host.Capture.Folder;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + folder + "\"") { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Platform.Log.Error("Open screenshot folder", ex);
+        }
+    }
+
+    private void ScreenshotFormatBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        _host.Settings.ScreenshotFormat = ScreenshotFormatBox.SelectedIndex == 1 ? "jpg" : "png";
+        Save();
+    }
+
+    private void ScreenshotHistoryToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _host.Settings.ScreenshotsToHistory = ScreenshotHistoryToggle.IsOn;
+        Save();
+    }
+
+    private void CaptureCursorToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _host.Settings.CaptureCursor = CaptureCursorToggle.IsOn;
+        Save();
+    }
+
+    private void MagnifierToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _host.Settings.ShowMagnifier = MagnifierToggle.IsOn;
+        Save();
     }
 
     // ---------- privacy ----------

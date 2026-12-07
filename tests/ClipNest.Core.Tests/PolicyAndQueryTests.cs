@@ -163,9 +163,27 @@ public class FilterEncodingTests
     [InlineData("Alt+Tab", false)]
     [InlineData("Alt+Space", false)]
     [InlineData("Ctrl+Alt+F4", true)]
+    [InlineData("F1", true)]
+    [InlineData("F12", true)]
+    [InlineData("PrintScreen", true)]
+    [InlineData("Shift+F1", false)]
     public void Safe_global_hotkeys(string text, bool safe)
     {
         Assert.True(HotkeyGesture.TryParse(text, out var g));
         Assert.Equal(safe, g.IsSafeGlobal);
+    }
+
+    [Theory]
+    [InlineData("A")]
+    [InlineData("Space")]
+    [InlineData("Esc")]
+    public void Plain_keys_alone_are_not_hotkeys(string text) => Assert.False(HotkeyGesture.TryParse(text, out _));
+
+    [Fact]
+    public void Standalone_key_roundtrips()
+    {
+        Assert.True(HotkeyGesture.TryParse("F1", out var g));
+        Assert.True(g.IsValid);
+        Assert.Equal("F1", g.ToString());
     }
 }

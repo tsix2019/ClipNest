@@ -17,6 +17,7 @@ public sealed class AppHost : IDisposable
 {
     public const int PanelHotkeyId = 1;
     public const int StackHotkeyId = 2;
+    public const int CaptureHotkeyId = 3;
 
     private static readonly AppInfoView UnknownApp = new("", ColorMath.NeutralHeader, null);
 
@@ -76,6 +77,7 @@ public sealed class AppHost : IDisposable
     public PanelWindow Panel { get; private set; } = null!;
     public Enricher Enricher { get; private set; } = null!;
     public PasteStack Stack { get; private set; } = null!;
+    internal Capture.CaptureService Capture { get; private set; } = null!;
 
     public bool IsPaused => Monitor.Paused;
     public DateTimeOffset? PausedUntil { get; private set; }
@@ -136,6 +138,7 @@ public sealed class AppHost : IDisposable
         Injector.ForegroundChanged += Panel.OnForegroundChanged;
         Enricher = new Enricher(this);
         Stack = new PasteStack(this);
+        Capture = new Capture.CaptureService(this);
 
         var failed = RegisterHotkeys();
         ApplyWinV();
@@ -177,6 +180,14 @@ public sealed class AppHost : IDisposable
         trim.Tick += (_, _) =>
         {
             if (Panel.IsShown) return;
+            try
+            {
+                Platform.Capture.Painter.Warm(); // one-time GDI+ start, so the first screenshot opens quickly
+            }
+            catch (Exception e)
+            {
+                Log.Error("GDI+ warm-up", e);
+            }
             MemoryTrimmer.Trim();
             using var p = System.Diagnostics.Process.GetCurrentProcess();
             Log.Info($"Startup trim: workingSet={p.WorkingSet64 / 1048576} MB private={p.PrivateMemorySize64 / 1048576} MB");
@@ -197,6 +208,14 @@ public sealed class AppHost : IDisposable
             failed.Add(Settings.PanelHotkey);
         if (HotkeyGesture.TryParse(Settings.StackHotkey, out var stack) && !Hotkeys.Register(StackHotkeyId, stack))
             failed.Add(Settings.StackHotkey);
+        if (HotkeyGesture.TryParse(Settings.CaptureHotkey, out var capture))
+        {
+            if (!Hotkeys.Register(CaptureHotkeyId, capture)) failed.Add(Settings.CaptureHotkey);
+        }
+        else
+        {
+            Hotkeys.Unregister(CaptureHotkeyId);
+        }
         return failed;
     }
 
@@ -295,6 +314,7 @@ public sealed class AppHost : IDisposable
     {
         if (id == PanelHotkeyId) TogglePanel();
         else if (id == StackHotkeyId) Stack.Toggle();
+        else if (id == CaptureHotkeyId) StartCapture();
     }
 
     // ---------- capture ----------
@@ -328,6 +348,30 @@ public sealed class AppHost : IDisposable
                     return;
                 }
                 if (!Settings.RecordImages && snapshot.HasImage && !snapshot.HasText && !snapshot.HasFiles) return;
+                var result = Ingestor.Ingest(snapshot, DateTimeOffset.Now);
+                if (result is null) return;
+                if (result.IsNew) Enricher.Enqueue(result.Item);
+                UI.TryEnqueue(() => Ingested?.Invoke(result));
+            }
+            catch (Exception e)
+            {
+                Log.Error("Ingest", e);
+            }
+            finally
+            {
+                _ingestGate.Release();
+            }
+        });
+    }
+
+    /// <summary>Records a snapshot that did not come through the clipboard (a saved screenshot).</summary>
+    public void AddToHistory(ClipboardSnapshot snapshot)
+    {
+        _ = Task.Run(async () =>
+        {
+            await _ingestGate.WaitAsync();
+            try
+            {
                 var result = Ingestor.Ingest(snapshot, DateTimeOffset.Now);
                 if (result is null) return;
                 if (result.IsNew) Enricher.Enqueue(result.Item);
@@ -715,6 +759,7 @@ public sealed class AppHost : IDisposable
         return
         [
             new TrayMenuItem(Loc.Format("Tray_Open", Settings.PanelHotkey), ShowPanel),
+            new TrayMenuItem(Loc.Format("Tray_Screenshot", Settings.CaptureHotkey), () => StartCapture(TimeSpan.FromMilliseconds(250))),
             TrayMenuItem.Separator,
             pause,
             new TrayMenuItem(Loc.Get("Tray_IgnoreNext"), IgnoreNextCopy, Checked: _ignoreNext),
@@ -730,6 +775,39 @@ public sealed class AppHost : IDisposable
 
     /// <summary>The next copy is not recorded (e.g. before copying a password by hand).</summary>
     public void IgnoreNextCopy() => _ignoreNext = !_ignoreNext;
+
+    /// <summary>The next clipboard change is ours and stays out of the history.</summary>
+    internal void SkipNextCopy() => _ignoreNext = true;
+
+    /// <summary>Hides the panel (so it is not in the picture) and starts a screenshot.</summary>
+    public void StartCapture() => StartCapture(TimeSpan.Zero);
+
+    /// <param name="delay">Wait first (a closing menu must leave the screen before the grab).</param>
+    public void StartCapture(TimeSpan delay)
+    {
+        if (Panel.IsShown)
+        {
+            Panel.HideNow();
+            delay = TimeSpan.FromMilliseconds(Math.Max(180, delay.TotalMilliseconds));
+        }
+        if (delay > TimeSpan.Zero)
+        {
+            var timer = UI.CreateTimer();
+            timer.Interval = delay;
+            timer.IsRepeating = false;
+            timer.Tick += (t, _) =>
+            {
+                t.Stop();
+                Capture.Start();
+            };
+            timer.Start();
+            _captureDelay = timer;
+            return;
+        }
+        Capture.Start();
+    }
+
+    private DispatcherQueueTimer? _captureDelay;
 
     /// <summary>Pastes arbitrary text (a "Paste as…" result) into the previously active app.</summary>
     public async Task PasteTextAsync(string text)

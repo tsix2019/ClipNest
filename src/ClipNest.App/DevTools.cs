@@ -67,6 +67,8 @@ internal static class DevTools
                 await SaveAsync((UIElement)settings.Content, Path.Combine(outDir, "settings-light.png"));
             }
 
+            var captureProblem = await SnapshotCaptureAsync(host, outDir);
+
             var withWindows = MemoryLine();
             host.SettingsWindowForTests?.Close();
             host.Panel.HideNow();
@@ -75,7 +77,8 @@ internal static class DevTools
             Platform.MemoryTrimmer.Trim();
             await Task.Delay(1500);
             File.WriteAllText(Path.Combine(outDir, "done.txt"),
-                (layoutProblems.Count == 0 ? "ok" : "error: cards not laid out along the panel edge: " + string.Join(", ", layoutProblems)) +
+                (layoutProblems.Count > 0 ? "error: cards not laid out along the panel edge: " + string.Join(", ", layoutProblems)
+                    : captureProblem is not null ? "error: " + captureProblem : "ok") +
                 $" {DateTime.Now:O}\nidle after start: {idleStart}\nwith windows: {withWindows}\nhidden + trimmed: {MemoryLine()}\n" +
                 $"native aot: {!System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported}\n");
         }
@@ -85,6 +88,67 @@ internal static class DevTools
         }
         host.Quit();
     }
+
+    /// <summary>
+    /// Opens the real capture overlay (AOT build, real window) and renders it, then drives a session on a synthetic
+    /// frame: select, draw, mosaic, export. Returns a problem description, or null when all is well.
+    /// </summary>
+    private static async Task<string?> SnapshotCaptureAsync(AppHost host, string outDir)
+    {
+        host.Capture.Start();
+        await Task.Delay(1200);
+        if (host.Capture.SessionForTests is not { } real) return "capture overlay did not open";
+        Save(host, real.Render(), ScreenSize(), Path.Combine(outDir, "capture-overlay.png"));
+        real.Close();
+        await Task.Delay(300);
+
+        const int fw = 1280, fh = 720;
+        var px = new byte[fw * fh * 4];
+        for (var y = 0; y < fh; y++)
+        for (var x = 0; x < fw; x++)
+        {
+            var i = (y * fw + x) * 4;
+            px[i] = (byte)(40 + x * 180 / fw);
+            px[i + 1] = (byte)(60 + y * 150 / fh);
+            px[i + 2] = (byte)((x / 40 + y / 40) % 2 == 0 ? 230 : 120);
+            px[i + 3] = 255;
+        }
+        var session = host.Capture.OpenForTests(new Platform.Capture.Frame(px, new Core.Capture.RectI(0, 0, fw, fh)));
+        session.Select(new Core.Capture.RectI(200, 120, 640, 400));
+        void Drag(Core.Capture.ShapeKind tool, int x1, int y1, int x2, int y2)
+        {
+            session.Tool = tool;
+            session.OnMouseDown(new Core.Capture.PointI(x1, y1), Platform.Capture.MouseButton.Left, false);
+            session.OnMouseMove(new Core.Capture.PointI((x1 + x2) / 2, (y1 + y2) / 2));
+            session.OnMouseMove(new Core.Capture.PointI(x2, y2));
+            session.OnMouseUp(new Core.Capture.PointI(x2, y2), Platform.Capture.MouseButton.Left);
+        }
+        Drag(Core.Capture.ShapeKind.Rectangle, 240, 160, 480, 300);
+        Drag(Core.Capture.ShapeKind.Arrow, 760, 480, 520, 330);
+        Drag(Core.Capture.ShapeKind.Mosaic, 560, 150, 800, 250);
+        Drag(Core.Capture.ShapeKind.Step, 300, 400, 300, 400);
+        session.Tool = Core.Capture.ShapeKind.Text;
+        session.OnMouseDown(new Core.Capture.PointI(600, 420), Platform.Capture.MouseButton.Left, false);
+        foreach (var c in "ClipNest 截图") session.OnChar(c);
+        session.Tool = null;
+        Save(host, session.Render(), (fw, fh), Path.Combine(outDir, "capture-session.png"));
+        var image = session.Export();
+        Save(host, image.Bgra, (image.Width, image.Height), Path.Combine(outDir, "capture-export.png"));
+        var shapes = session.Document.Shapes.Count;
+        session.Close();
+        if (image.Width != 640 || image.Height != 400) return $"capture export is {image.Width}×{image.Height}, expected 640×400";
+        if (shapes != 5) return $"capture session has {shapes} shapes, expected 5";
+        return null;
+    }
+
+    private static (int, int) ScreenSize()
+    {
+        var b = Platform.Capture.ScreenGrabber.VirtualBounds();
+        return (b.Width, b.Height);
+    }
+
+    private static void Save(AppHost host, byte[] bgra, (int W, int H) size, string path) =>
+        File.WriteAllBytes(path, host.Images.EncodePng(bgra, size.W, size.H));
 
     private static string MemoryLine()
     {

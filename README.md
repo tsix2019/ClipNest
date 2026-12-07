@@ -91,6 +91,15 @@
 </tr>
 </table>
 
+### 截图：框选、标注，复制或保存
+
+按 <kbd>F1</kbd>（可在设置中修改）冻结屏幕，然后：
+
+- **选区**：鼠标下的窗口和控件自动高亮，单击即可选中，滚轮或 <kbd>Tab</kbd> 切换层级；也可以直接拖动框选。放大镜显示坐标和颜色，<kbd>C</kbd> 复制颜色，<kbd>Shift</kbd> 切换 HEX / RGB / HSL。
+- **微调**：方向键移动 1 像素，<kbd>Ctrl</kbd> / <kbd>Shift</kbd>+方向键扩大 / 缩小；<kbd>Ctrl</kbd>+<kbd>A</kbd> 选整个屏幕，<kbd>R</kbd> 重用上次的区域。支持多显示器和不同缩放比例。
+- **标注**：矩形、椭圆、箭头、直线、画笔、荧光笔、文字（支持中文输入法）、序号、马赛克、模糊；画好的标注可以再选中、移动、改样式或删除，随时撤销 / 重做。
+- **输出**：<kbd>Enter</kbd> 或双击复制，<kbd>Ctrl</kbd>+<kbd>S</kbd> 另存为，<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> 快速保存为 PNG 或 JPG。截图会进入 ClipNest 历史，图中的文字也能搜到。
+
 ### 键盘党友好，深色模式
 
 <p align="center"><img src="docs/images/hero-dark.webp" alt="深色模式与快速粘贴" /></p>
@@ -125,6 +134,7 @@
 |---|---|
 | 打开 / 关闭面板 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>（可在设置中修改），或开启后的 <kbd>Win</kbd>+<kbd>V</kbd> |
 | Paste Stack | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> |
+| 截图 | <kbd>F1</kbd>（可在设置中修改） |
 | 粘贴 / 以纯文本粘贴 | <kbd>Enter</kbd> / <kbd>Shift</kbd>+<kbd>Enter</kbd> |
 | 快速粘贴第 N 项 | <kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd>（加 <kbd>Shift</kbd> 为纯文本） |
 | 切换条目 / Pinboard | <kbd>←</kbd> <kbd>→</kbd> / <kbd>Ctrl</kbd>+<kbd>←</kbd> <kbd>→</kbd> |
@@ -202,6 +212,7 @@ No runtime to install, just unzip and run. The download is about 28 MB, it idles
 - **Pinboards** — colored collections that never expire. Drag a card onto a tab to pin it, or write your own text (addresses, signatures, reply templates) with **New text**. Pinned text works as a snippet template: `{date}`, `{time}` and `{clipboard}` expand when pasted.
 - **Pin to top** — <kbd>Ctrl</kbd>+<kbd>T</kbd> keeps an item at the front of the list, and it is never cleaned up.
 - **Search and filters** — just start typing. Substring matching works for CJK too, and text inside images is searchable. Filter by type, source app, date or Pinboard, or type `type:image`, `app:chrome`, `date:7d`.
+- **Screenshots** — <kbd>F1</kbd> freezes the screen. Click a highlighted window or control (the wheel or <kbd>Tab</kbd> changes the level) or drag a region; a magnifier shows coordinates and colors (<kbd>C</kbd> copies one). Nudge with the arrow keys, then annotate with rectangles, ellipses, arrows, lines, pen, highlighter, text (IME supported), step numbers, mosaic and blur — all editable, with undo. <kbd>Enter</kbd> copies, <kbd>Ctrl</kbd>+<kbd>S</kbd> saves, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> quick-saves; screenshots land in the history and their text is searchable. Works across monitors with different scaling.
 - **Paste Stack** — <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>. Copy several things, then press <kbd>Ctrl</kbd>+<kbd>V</kbd> repeatedly to paste them in order.
 - **Keyboard first** — hold <kbd>Ctrl</kbd> to see number badges, then <kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd> pastes one directly. Optionally take over <kbd>Win</kbd>+<kbd>V</kbd> from the Windows clipboard history.
 - **Your layout** — dock the panel to the bottom, top, left or right edge (it slides in from there), pick any installed font, and choose a light, dark or system theme.

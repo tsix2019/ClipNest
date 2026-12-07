@@ -34,6 +34,20 @@ public sealed class ImageProcessor : IImageProcessor
         return await ReadAllAsync(stream);
     }
 
+    /// <summary>JPEG at quality 0.92 (screenshots saved as .jpg).</summary>
+    public byte[] EncodeJpeg(byte[] bgraTopDown, int width, int height) =>
+        Task.Run(() => EncodeJpegAsync(bgraTopDown, width, height)).GetAwaiter().GetResult();
+
+    private static async Task<byte[]> EncodeJpegAsync(byte[] bgra, int width, int height)
+    {
+        using var stream = new InMemoryRandomAccessStream();
+        var options = new BitmapPropertySet { { "ImageQuality", new BitmapTypedValue(0.92f, Windows.Foundation.PropertyType.Single) } };
+        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, stream, options);
+        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, (uint)width, (uint)height, 96, 96, bgra);
+        await encoder.FlushAsync();
+        return await ReadAllAsync(stream);
+    }
+
     private static async Task<byte[]> CreateThumbnailAsync(byte[] png, int maxSide)
     {
         var (bgra, w, h) = await DecodeAsync(png, maxSide);

@@ -271,12 +271,8 @@ public sealed class AppHost : IDisposable
         else if (id == CaptureHotkeyId) StartCapture();
         else if (id == PinHotkeyId) Pins.PinClipboard();
         else if (id == PinClickThroughHotkeyId) Pins.ToggleClickThrough();
-<<<<<<< HEAD
-        else if (id is Capture.ScrollCaptureService.DoneHotkeyId or Capture.ScrollCaptureService.CancelHotkeyId) Scroll.OnHotkey(id);
-        else if (id is global::ClipNest.App.Capture.GifRecorder.StopHotkeyId or global::ClipNest.App.Capture.GifRecorder.CancelHotkeyId) Recorder.OnHotkey(id);
-=======
         else if (id is global::ClipNest.App.Capture.ScrollCaptureService.DoneHotkeyId or global::ClipNest.App.Capture.ScrollCaptureService.CancelHotkeyId) Scroll.OnHotkey(id);
->>>>>>> feat/screenshot-scroll
+        else if (id is global::ClipNest.App.Capture.GifRecorder.StopHotkeyId or global::ClipNest.App.Capture.GifRecorder.CancelHotkeyId) Recorder.OnHotkey(id);
     }
 
     // ---------- capture ----------

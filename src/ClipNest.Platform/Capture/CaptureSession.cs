@@ -91,7 +91,9 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
     private uint _color = OverlayToolbar.Palette[0];
     private ColorFormat _colorFormat;
     private ToolbarItem? _hoverItem;
-    private RectI _lastDynamic;
+    private RectI _lastBrightArea;
+    private RectI _lastMagnifier;
+    private RectI _lastToolbar;
     private RectI _lastEffectArea;
     private bool _closed;
 
@@ -249,26 +251,32 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
         return new RectI(x, y, box, box + info);
     }
 
-    private RectI ComputeDynamic()
+    /// <summary>Lays out the toolbar for the current selection and returns everything it may draw on.</summary>
+    private RectI LayoutToolbar()
     {
-        var bright = _mode == Mode.Hover ? _hover : _sel;
-        var r = bright.Inflate(S(44));
-        if (ToolbarVisible)
-        {
-            var styleKind = _selected?.Kind ?? _tool;
-            _toolbar.Layout(_sel, MonitorAt(_sel.Center).Bounds, UiScale, styleKind);
-            r = r.Union(_toolbar.DrawBounds);
-        }
-        r = r.Union(MagnifierBounds().Inflate(2));
-        return r.Intersect(_client);
+        if (!ToolbarVisible) return default;
+        var styleKind = _selected?.Kind ?? _tool;
+        _toolbar.Layout(_sel, MonitorAt(_sel.Center).Bounds, UiScale, styleKind);
+        return _toolbar.DrawBounds.Intersect(_client);
     }
 
-    private void Refresh()
+    /// <summary>
+    /// Repaints what changed. <paramref name="content"/> = the selection, its shapes or the toolbar state changed;
+    /// false = only the mouse moved (just the magnifier, and the highlight if it moved to another window).
+    /// </summary>
+    private void Refresh(bool content = true)
     {
         if (Window is null || _closed) return;
-        var dynamic = ComputeDynamic();
-        Window.Invalidate(dynamic.Union(_lastDynamic));
-        _lastDynamic = dynamic;
+        var brightArea = (_mode == Mode.Hover ? _hover : _sel).Inflate(S(44)).Intersect(_client);
+        var toolbar = LayoutToolbar();
+        var magnifier = MagnifierBounds().Inflate(2).Intersect(_client);
+        var dirty = magnifier.Union(_lastMagnifier);
+        if (content || brightArea != _lastBrightArea) dirty = dirty.Union(brightArea).Union(_lastBrightArea);
+        if (content || toolbar != _lastToolbar) dirty = dirty.Union(toolbar).Union(_lastToolbar);
+        Window.Invalidate(dirty);
+        _lastBrightArea = brightArea;
+        _lastMagnifier = magnifier;
+        _lastToolbar = toolbar;
     }
 
     public void OnPaint(nint hdc, RectI dirty)
@@ -283,7 +291,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
     /// <summary>Renders the whole overlay and returns its pixels (tests and snapshots).</summary>
     public byte[] Render()
     {
-        ComputeDynamic(); // lays out the toolbar
+        LayoutToolbar();
         Compose(_client);
         return _back!.ToArray();
     }
@@ -576,6 +584,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
     public void OnMouseMove(PointI p)
     {
         _mouse = p;
+        var content = _mode is not (Mode.Hover or Mode.Selected);
         switch (_mode)
         {
             case Mode.Hover:
@@ -600,10 +609,12 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
                 }
                 break;
             case Mode.Selected:
-                _hoverItem = ToolbarVisible ? _toolbar.HitTest(p) : null;
+                var item = ToolbarVisible ? _toolbar.HitTest(p) : null;
+                content = !ReferenceEquals(item, _hoverItem);
+                _hoverItem = item;
                 break;
         }
-        Refresh();
+        Refresh(content);
     }
 
     private void UpdateDraft(PointI p)

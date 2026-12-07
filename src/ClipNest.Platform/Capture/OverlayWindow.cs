@@ -131,6 +131,8 @@ public sealed unsafe class OverlayWindow : IDisposable
         if (GetCursorPos(out var p)) SetCursorPos(p.X + dx, p.Y + dy);
     }
 
+    public static void MoveCursorTo(PointI p) => SetCursorPos(p.X, p.Y);
+
     public static PointI CursorPosition() => GetCursorPos(out var p) ? new PointI(p.X, p.Y) : default;
 
     public void ShowError(string text) => MessageBoxW(Handle, text, "ClipNest", 0x10 /* MB_ICONERROR */);

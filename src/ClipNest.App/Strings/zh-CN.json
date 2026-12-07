@@ -360,5 +360,9 @@
   "Settings_AiTest": "测试连接",
   "Settings_AiTestIncomplete": "请先填写接口地址和模型。",
   "Settings_AiTestOk": "连接成功，模型回复：{0}",
-  "Settings_AiPrivacy": "使用 AI 功能时，截图或其中的文字会发送到上面配置的服务。ClipNest 没有自己的服务器，也不会把数据发到其他地方。"
+  "Settings_AiPrivacy": "使用 AI 功能时，截图或其中的文字会发送到上面配置的服务。ClipNest 没有自己的服务器，也不会把数据发到其他地方。",
+  "Capture_Scroll": "滚动截图",
+  "Scroll_Status": "滚动截图：已拼接 {0} 像素 · Enter 完成 · Esc 取消",
+  "Scroll_Done": "完成",
+  "Scroll_Cancel": "取消"
 }

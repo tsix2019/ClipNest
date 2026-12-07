@@ -68,6 +68,25 @@ internal static unsafe partial class User32
     [LibraryImport(Lib)] public static partial uint GetDoubleClickTime();
     [LibraryImport(Lib)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool SetCursorPos(int x, int y);
 
+    // ---- scrolling screenshots ----
+    public const uint INPUT_MOUSE = 0;
+    public const uint MOUSEEVENTF_WHEEL = 0x0800;
+
+    /// <summary>INPUT for mouse events (union sized like the keyboard INPUT: 40 bytes on 64-bit).</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 40)]
+    public struct MOUSE_INPUT
+    {
+        [FieldOffset(0)] public uint type;
+        [FieldOffset(8)] public int dx;
+        [FieldOffset(12)] public int dy;
+        [FieldOffset(16)] public uint mouseData;
+        [FieldOffset(20)] public uint dwFlags;
+        [FieldOffset(24)] public uint time;
+        [FieldOffset(32)] public nint dwExtraInfo;
+    }
+
+    [LibraryImport(Lib, EntryPoint = "SendInput")] public static partial uint SendMouseInput(uint count, MOUSE_INPUT* inputs, int size);
+
     // ---- pin windows ----
     public const uint CS_DROPSHADOW = 0x00020000;
     public const uint LWA_ALPHA = 0x2;

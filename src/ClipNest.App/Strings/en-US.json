@@ -360,5 +360,9 @@
   "Settings_AiTest": "Test connection",
   "Settings_AiTestIncomplete": "Fill in the base URL and model first.",
   "Settings_AiTestOk": "Connected. The model replied: {0}",
-  "Settings_AiPrivacy": "AI features send the screenshot, or the text in it, to the service configured above. ClipNest has no server of its own and sends your data nowhere else."
+  "Settings_AiPrivacy": "AI features send the screenshot, or the text in it, to the service configured above. ClipNest has no server of its own and sends your data nowhere else.",
+  "Capture_Scroll": "Scrolling screenshot",
+  "Scroll_Status": "Scrolling: {0} px so far · Enter done · Esc cancel",
+  "Scroll_Done": "Done",
+  "Scroll_Cancel": "Cancel"
 }

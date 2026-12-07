@@ -14,8 +14,10 @@ public sealed class DetectedWindow(nint hwnd, RectI rect, DetectedWindow? parent
 
     public DetectedWindow? Parent { get; } = parent;
 
-    /// <summary>Children in z-order, topmost first.</summary>
+    /// <summary>Children in z-order, topmost first (top-level windows list theirs on first use).</summary>
     public List<DetectedWindow> Children { get; } = [];
+
+    internal bool ChildrenListed { get; set; }
 }
 
 /// <summary>
@@ -44,15 +46,12 @@ public sealed unsafe class WindowDetector
     public static WindowDetector Snapshot(nint exclude)
     {
         var top = new List<DetectedWindow>();
-        var childBudget = MaxChildren;
         foreach (var hwnd in Enumerate(0))
         {
             if (hwnd == exclude || !IsCandidate(hwnd, topLevel: true)) continue;
             var rect = FrameRect(hwnd);
             if (rect.Width < MinSize || rect.Height < MinSize) continue;
-            var window = new DetectedWindow(hwnd, rect, null);
-            if (childBudget > 0) childBudget -= AddChildren(window, childBudget);
-            top.Add(window);
+            top.Add(new DetectedWindow(hwnd, rect, null));
         }
         return new WindowDetector(top);
     }
@@ -61,6 +60,7 @@ public sealed unsafe class WindowDetector
     public DetectedWindow? At(PointI p, int level)
     {
         var current = _topLevel.FirstOrDefault(w => w.Rect.Contains(p));
+        if (current is not null && level > 0) EnsureChildren(current);
         for (var i = 0; current is not null && i < level; i++)
         {
             var child = current.Children.FirstOrDefault(c => c.Rect.Contains(p));
@@ -74,6 +74,7 @@ public sealed unsafe class WindowDetector
     public int MaxLevel(PointI p)
     {
         var current = _topLevel.FirstOrDefault(w => w.Rect.Contains(p));
+        if (current is not null) EnsureChildren(current);
         var level = 0;
         while (current?.Children.FirstOrDefault(c => c.Rect.Contains(p)) is { } child)
         {
@@ -81,6 +82,14 @@ public sealed unsafe class WindowDetector
             level++;
         }
         return level;
+    }
+
+    /// <summary>Lists a top-level window's controls the first time someone looks inside it.</summary>
+    private static void EnsureChildren(DetectedWindow window)
+    {
+        if (window.ChildrenListed) return;
+        window.ChildrenListed = true;
+        AddChildren(window, MaxChildren);
     }
 
     private static int AddChildren(DetectedWindow window, int budget)
@@ -131,7 +140,7 @@ public sealed unsafe class WindowDetector
         if (!IsWindowVisible(hwnd)) return false;
         if (topLevel)
         {
-            if (IsIconic(hwnd) || ProcessInfo.IsOwnWindow(hwnd)) return false;
+            if (IsIconic(hwnd)) return false;
             var ex = GetWindowLongPtr(hwnd, GWL_EXSTYLE);
             if ((ex & WS_EX_TRANSPARENT) != 0) return false; // click-through overlays
             int cloaked = 0;

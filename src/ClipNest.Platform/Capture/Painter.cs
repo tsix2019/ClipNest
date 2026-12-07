@@ -48,6 +48,16 @@ public sealed unsafe class Painter : IDisposable
         }
     }
 
+    /// <summary>Starts GDI+ and loads the fonts the capture overlay uses, so the first screenshot opens faster.</summary>
+    public static void Warm()
+    {
+        using var surface = new DibSurface(8, 8);
+        using var p = new Painter(surface.Hdc);
+        p.Measure("Ag 截图", 12);
+        p.Measure("Ag", 12, family: FallbackFamily);
+        _ = IconFamily;
+    }
+
     private static void EnsureStarted()
     {
         lock (StartGate)

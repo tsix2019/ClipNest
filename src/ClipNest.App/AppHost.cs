@@ -180,6 +180,14 @@ public sealed class AppHost : IDisposable
         trim.Tick += (_, _) =>
         {
             if (Panel.IsShown) return;
+            try
+            {
+                Platform.Capture.Painter.Warm(); // one-time GDI+ start, so the first screenshot opens quickly
+            }
+            catch (Exception e)
+            {
+                Log.Error("GDI+ warm-up", e);
+            }
             MemoryTrimmer.Trim();
             using var p = System.Diagnostics.Process.GetCurrentProcess();
             Log.Info($"Startup trim: workingSet={p.WorkingSet64 / 1048576} MB private={p.PrivateMemorySize64 / 1048576} MB");

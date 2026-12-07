@@ -8,10 +8,14 @@ public static class Calculator
 {
     private static readonly string[] Functions = ["sqrt", "abs", "sin", "cos", "tan", "ln", "log", "round", "floor", "ceil"];
 
+    // The launcher runs this on every keystroke of arbitrary (pasted) input: bound length and nesting so it can never overflow the stack.
+    private const int MaxLength = 200;
+    private const int MaxDepth = 64;
+
     public static bool LooksLikeExpression(string text)
     {
         var s = Normalize(text);
-        if (s.Length == 0 || !s.Any(char.IsDigit)) return false;
+        if (s.Length == 0 || s.Length > MaxLength || !s.Any(char.IsDigit)) return false;
         var hasOperator = false;
         for (var i = 0; i < s.Length; i++)
         {
@@ -33,13 +37,16 @@ public static class Calculator
             }
             return false;
         }
-        return hasOperator && TryEvaluate(text, out _);
+        return hasOperator && TryEvaluateNormalized(s, out _);
     }
 
-    public static bool TryEvaluate(string text, out double value)
+    public static bool TryEvaluate(string text, out double value) => TryEvaluateNormalized(Normalize(text), out value);
+
+    private static bool TryEvaluateNormalized(string s, out double value)
     {
         value = 0;
-        var parser = new Parser(Normalize(text));
+        if (s.Length > MaxLength) return false;
+        var parser = new Parser(s);
         try
         {
             if (parser.AtEnd) return false;
@@ -55,6 +62,7 @@ public static class Calculator
     public static string Format(double value)
     {
         var rounded = Math.Round(value, 10);
+        if (rounded == 0) rounded = 0; // normalizes -0
         return Math.Abs(rounded) >= 1e15 ? rounded.ToString("0.##########E+0", CultureInfo.InvariantCulture)
             : rounded.ToString("0.##########", CultureInfo.InvariantCulture);
     }
@@ -83,6 +91,12 @@ public static class Calculator
     private sealed class Parser(string s)
     {
         private int _pos;
+        private int _depth;
+
+        private void Enter()
+        {
+            if (++_depth > MaxDepth) throw new FormatException("nested too deeply");
+        }
 
         public bool AtEnd
         {
@@ -135,16 +149,31 @@ public static class Calculator
         // The exponent binds tighter than unary minus on the left ("-2^2" = -4) but may itself be negative ("2^-1").
         private double PowerOperand()
         {
-            if (Eat('-')) return -PowerOperand();
-            if (Eat('+')) return PowerOperand();
-            var v = Primary();
-            return Eat('^') ? Math.Pow(v, PowerOperand()) : v;
+            Enter();
+            try
+            {
+                if (Eat('-')) return -PowerOperand();
+                if (Eat('+')) return PowerOperand();
+                var v = Primary();
+                return Eat('^') ? Math.Pow(v, PowerOperand()) : v;
+            }
+            finally
+            {
+                _depth--;
+            }
         }
 
         private double Unary()
         {
-            if (Eat('-')) return -Power();
-            if (Eat('+')) return Power();
+            // Only sign recursion counts here; parentheses are counted in Primary.
+            var negate = Eat('-');
+            if (negate || Eat('+'))
+            {
+                Enter();
+                var v = Power();
+                _depth--;
+                return negate ? -v : v;
+            }
             return Primary();
         }
 
@@ -153,8 +182,10 @@ public static class Calculator
             SkipSpaces();
             if (Eat('('))
             {
+                Enter();
                 var v = Expression();
                 if (!Eat(')')) throw new FormatException("missing )");
+                _depth--;
                 return v;
             }
             if (_pos < s.Length && (char.IsDigit(s[_pos]) || s[_pos] == '.'))
@@ -176,8 +207,10 @@ public static class Calculator
                     case "e": return Math.E;
                 }
                 if (!Eat('(')) throw new FormatException("function needs (");
+                Enter();
                 var arg = Expression();
                 if (!Eat(')')) throw new FormatException("missing )");
+                _depth--;
                 return name switch
                 {
                     "sqrt" => arg < 0 ? throw new FormatException("sqrt of negative") : Math.Sqrt(arg),

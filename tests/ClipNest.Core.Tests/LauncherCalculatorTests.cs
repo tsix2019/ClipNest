@@ -44,4 +44,41 @@ public class LauncherCalculatorTests
     [InlineData(0.1 + 0.2, "0.3")]
     [InlineData(1e21, "1E+21")]
     public void Formats(double value, string expected) => Assert.Equal(expected, Calculator.Format(value));
+
+    [Fact]
+    public void Format_never_prints_negative_zero()
+    {
+        Assert.Equal("0", Calculator.Format(-0.0));
+        Assert.True(Calculator.TryEvaluate("0*-1", out var v));
+        Assert.Equal("0", Calculator.Format(v));
+        Assert.True(Calculator.TryEvaluate("0.3-0.1-0.2", out var w));
+        Assert.Equal("0", Calculator.Format(w));
+    }
+
+    [Fact]
+    public void Deeply_nested_parentheses_are_rejected_without_crashing()
+    {
+        var text = "1+" + new string('(', 5000) + "1" + new string(')', 5000);
+        Assert.False(Calculator.LooksLikeExpression(text));
+        Assert.False(Calculator.TryEvaluate(text, out _));
+    }
+
+    [Fact]
+    public void Long_unary_chains_are_rejected_without_crashing()
+    {
+        var text = new string('-', 5000) + "1";
+        Assert.False(Calculator.LooksLikeExpression(text));
+        Assert.False(Calculator.TryEvaluate(text, out _));
+        var pow = "2" + string.Concat(Enumerable.Repeat("^", 5000)) + "1";
+        Assert.False(Calculator.LooksLikeExpression(pow));
+    }
+
+    [Fact]
+    public void Moderately_nested_parentheses_still_evaluate()
+    {
+        var text = new string('(', 50) + "1+2" + new string(')', 50);
+        Assert.True(Calculator.TryEvaluate(text, out var v));
+        Assert.Equal(3, v);
+        Assert.True(Calculator.LooksLikeExpression(text));
+    }
 }

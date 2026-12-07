@@ -45,7 +45,8 @@ internal static class LauncherActions
     {
         var list = new List<LauncherAction>();
         if (host.Launcher.DialogTarget != 0) list.Add(ForDialog(host, path, isDirectory));
-        list.Add(Simple("Launcher_Open", "\uE8E5", "Enter", () => ShellLauncher.Open(path)));
+        var openShortcut = host.Launcher.DialogTarget != 0 ? "" : "Enter";
+        list.Add(Simple("Launcher_Open", "\uE8E5", openShortcut, () => ShellLauncher.Open(path)));
         if (!isDirectory && Runnable.Contains(Path.GetExtension(path)))
             list.Add(Simple("Launcher_RunAsAdmin", "\uE7EF", "Ctrl+Shift+Enter", () => ShellLauncher.Open(path, asAdmin: true)));
         list.Add(Simple("Launcher_Reveal", "\uE838", "Ctrl+Enter", () => ShellLauncher.Reveal(path)));
@@ -58,13 +59,10 @@ internal static class LauncherActions
         return list;
     }
 
-    private static LauncherAction ForDialog(AppHost host, string path, bool isDirectory) =>
-        new(Loc.Get("Launcher_InDialog"), "\uE8DA", "Enter", async () =>
-        {
-            var dialog = host.DialogJump.CurrentDialog;
-            if (dialog == 0) return;
-            await PasteInjector.ActivateAsync(dialog);
-            if (isDirectory) await host.DialogJump.JumpAsync(path);
-            else await host.DialogJump.SelectFileAsync(path);
-        });
+    private static LauncherAction ForDialog(AppHost host, string path, bool isDirectory)
+    {
+        // Captured now: the launcher hides before the action runs, and focus changes may detach the service meanwhile.
+        var dialog = host.DialogJump.CurrentDialog;
+        return new(Loc.Get("Launcher_InDialog"), "\uE8DA", "Enter", () => host.DialogJump.PickAsync(dialog, path, isDirectory));
+    }
 }

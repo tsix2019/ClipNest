@@ -22,6 +22,8 @@ internal sealed class DialogJumpService : IDisposable
     private IReadOnlyList<string> _candidates = [];
     private int _next;
     private int _generation;
+    private int _picks;
+    private long _suppressAutoUntil;
 
     public DialogJumpService(AppHost host)
     {
@@ -95,13 +97,16 @@ internal sealed class DialogJumpService : IDisposable
             RegisterHotkey();
             Bar.Show(dialog, candidates, 0);
             _follow.Start();
-            if (_host.Settings.DialogJumpAuto) await JumpAsync(candidates[0]);
+            if (_host.Settings.DialogJumpAuto && !AutoJumpSuppressed) await JumpAsync(candidates[0]);
         }
         catch (Exception e)
         {
             Log.Error("Dialog jump attach", e);
         }
     }
+
+    /// <summary>True while a launcher pick is in flight (and shortly after): the pick must not be overridden by an auto-jump.</summary>
+    private bool AutoJumpSuppressed => _picks > 0 || Environment.TickCount64 < _suppressAutoUntil;
 
     public async Task<IReadOnlyList<string>> CollectAsync()
     {
@@ -158,6 +163,38 @@ internal sealed class DialogJumpService : IDisposable
     public Task SelectFileAsync(string file) =>
         RunAsync(Path.GetDirectoryName(file) ?? file, d => FileDialogNavigator.SelectFileAsync(d, file));
 
+    /// <summary>
+    /// Launcher pick: navigates the given (captured) dialog to a folder, or selects a file in it. Independent of the
+    /// attach state, so a focus change while the launcher closes cannot make it silently do nothing.
+    /// </summary>
+    public async Task PickAsync(nint dialog, string path, bool isDirectory)
+    {
+        if (dialog == 0) return;
+        _picks++;
+        try
+        {
+            if (!await PasteInjector.ActivateAsync(dialog))
+            {
+                Report(dialog, DialogJumpOutcome.Failed);
+                return;
+            }
+            var outcome = await Task.Run(() => isDirectory
+                ? FileDialogNavigator.JumpToAsync(dialog, path)
+                : FileDialogNavigator.SelectFileAsync(dialog, path));
+            if (outcome == DialogJumpOutcome.Jumped) RecordJump(isDirectory ? path : Path.GetDirectoryName(path) ?? path);
+            else Report(dialog, outcome);
+        }
+        catch (Exception e)
+        {
+            Log.Error("Dialog pick", e);
+        }
+        finally
+        {
+            _picks--;
+            _suppressAutoUntil = Environment.TickCount64 + 1000;
+        }
+    }
+
     private async Task RunAsync(string folder, Func<nint, Task<DialogJumpOutcome>> go)
     {
         var dialog = _dialog;
@@ -174,23 +211,28 @@ internal sealed class DialogJumpService : IDisposable
             return;
         }
         if (generation != _generation) return; // the dialog changed or closed meanwhile
-        switch (outcome)
+        if (outcome == DialogJumpOutcome.Jumped) RecordJump(folder);
+        else Report(dialog, outcome);
+    }
+
+    private void RecordJump(string folder)
+    {
+        _recentJumps.Remove(folder);
+        _recentJumps.Insert(0, folder);
+        if (_recentJumps.Count > MaxCandidates) _recentJumps.RemoveAt(_recentJumps.Count - 1);
+    }
+
+    /// <summary>Failure message on the bar when it is attached to that dialog, otherwise a tray notification.</summary>
+    private void Report(nint dialog, DialogJumpOutcome outcome)
+    {
+        var message = Loc.Get(outcome switch
         {
-            case DialogJumpOutcome.Jumped:
-                _recentJumps.Remove(folder);
-                _recentJumps.Insert(0, folder);
-                if (_recentJumps.Count > MaxCandidates) _recentJumps.RemoveAt(_recentJumps.Count - 1);
-                break;
-            case DialogJumpOutcome.Blocked:
-                Bar.ShowMessage(Loc.Get("Jump_Blocked"));
-                break;
-            case DialogJumpOutcome.NoFileNameBox:
-                Bar.ShowMessage(Loc.Get("Jump_NoNameBox"));
-                break;
-            default:
-                Bar.ShowMessage(Loc.Get("Jump_Failed"));
-                break;
-        }
+            DialogJumpOutcome.Blocked => "Jump_Blocked",
+            DialogJumpOutcome.NoFileNameBox => "Jump_NoNameBox",
+            _ => "Jump_Failed",
+        });
+        if (dialog == _dialog) Bar.ShowMessage(message);
+        else _host.Tray.ShowNotification("ClipNest", message);
     }
 
     private void OnFollowTick()

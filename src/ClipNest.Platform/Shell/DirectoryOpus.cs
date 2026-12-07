@@ -38,7 +38,7 @@ public static partial class DirectoryOpus
         }
         finally
         {
-            try { File.Delete(tmp); } catch (IOException) { }
+            try { File.Delete(tmp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
 

@@ -94,7 +94,9 @@ public class LauncherPlatformTests
         var dir = Directory.CreateTempSubdirectory("clipnest-explorer-").FullName;
         using var sta = new Shell.StaThread("test");
         // Windows that were open before: never close those (the folder may open as a tab of one of them).
-        var before = (await sta.RunAsync(Shell.ExplorerWindows.List)).Select(f => f.Window).ToHashSet();
+        var before = new HashSet<nint>();
+        for (var h = ShellNative.FindWindowExW(0, 0, "CabinetWClass", null); h != 0; h = ShellNative.FindWindowExW(0, h, "CabinetWClass", null))
+            before.Add(h);
         using var explorer = System.Diagnostics.Process.Start("explorer.exe", $"\"{dir}\"");
         Shell.ExplorerFolder? found = null;
         try

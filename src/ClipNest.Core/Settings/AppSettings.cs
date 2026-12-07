@@ -23,6 +23,9 @@ public sealed class AppSettings
 
     /// <summary>Win+V opens ClipNest instead of Windows' clipboard history (keyboard hook while on).</summary>
     public bool UseWinV { get; set; }
+
+    /// <summary>Run elevated (through a highest-privilege scheduled task) so Win+V and paste also work in admin windows.</summary>
+    public bool RunAsAdmin { get; set; }
     public string StackHotkey { get; set; } = "Ctrl+Shift+C";
 
     /// <summary>Starts a screenshot (empty = no hotkey).</summary>

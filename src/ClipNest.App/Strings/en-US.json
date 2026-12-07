@@ -109,6 +109,8 @@
   "Settings_RestartNow": "Restart now",
   "Settings_WinV": "Open with Win+V",
   "Settings_WinVDesc": "Win+V opens ClipNest instead of the Windows clipboard history. Turn off to give Win+V back to Windows.",
+  "Settings_RunAsAdmin": "Run as administrator",
+  "Settings_RunAsAdminDesc": "Makes Win+V and pasting work in windows that run as administrator (admin terminals, Task Manager). Turning it on asks UAC once; after that ClipNest starts through a scheduled task without prompting. Drag and drop with other apps may not work in this mode.",
   "Settings_Update": "Updates",
   "Settings_CheckUpdate": "Check for updates",
   "Settings_UpToDate": "You have the latest version.",

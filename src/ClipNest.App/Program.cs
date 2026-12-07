@@ -37,16 +37,49 @@ public static class Program
         return "ClipNest.SingleInstance." + Convert.ToHexString(hash, 0, 8);
     }
 
+    /// <summary>
+    /// "Run as administrator" is on but we were started without admin rights (Start menu, Run key): start the
+    /// elevated copy through the scheduled task — or, when there is no task yet, through one UAC prompt — and leave.
+    /// False: keep running here (setting off, or the user declined the prompt).
+    /// </summary>
+    private static bool HandOffToElevated(string[] args)
+    {
+        Log.Initialize(Path.Combine(AppHost.ResolveDataDirectory(), "logs"));
+        var autostart = args.Contains(StartupRegistration.AutostartArgument);
+        if (AdminLaunch.RunTask())
+        {
+            // The task starts it quietly (as at sign-in); a launch by hand should still open the panel.
+            if (!autostart && !SingleInstance.SignalWhenRunning(args.Contains("--toggle"), TimeSpan.FromSeconds(20)))
+                Log.Warn("The elevated ClipNest did not come up in time");
+            return true;
+        }
+        Log.Info("No elevated task yet; asking for admin rights");
+        return AdminLaunch.StartElevated(Environment.ProcessPath ?? "ClipNest.exe", autostart ? StartupRegistration.AutostartArgument : "");
+    }
+
     [STAThread]
     private static int Main()
     {
         WaitForRestartedInstance();
+        var args = Environment.GetCommandLineArgs();
         _instance = SingleInstance.TryAcquire(InstanceName());
         if (_instance is null)
         {
             // Already running: ask it to show the panel and leave.
-            SingleInstance.SignalExisting(toggle: Environment.GetCommandLineArgs().Contains("--toggle"));
+            SingleInstance.SignalExisting(toggle: args.Contains("--toggle"));
             return 0;
+        }
+        if (!AdminLaunch.IsElevated && AppHost.CanRunAsAdmin && AppHost.PeekSettings().RunAsAdmin)
+        {
+            // Let go of the instance lock first, or the elevated copy would think we are the running one.
+            _instance.Dispose();
+            if (HandOffToElevated(args)) return 0;
+            _instance = SingleInstance.TryAcquire(InstanceName());
+            if (_instance is null)
+            {
+                SingleInstance.SignalExisting(toggle: args.Contains("--toggle"));
+                return 0;
+            }
         }
 
         WinRT.ComWrappersSupport.InitializeComWrappers();

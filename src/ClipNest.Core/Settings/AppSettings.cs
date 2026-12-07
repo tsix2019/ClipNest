@@ -52,6 +52,23 @@ public sealed class AppSettings
     /// <summary>Turns click-through on or off for all pins (empty = no hotkey).</summary>
     public string PinClickThroughHotkey { get; set; } = "";
 
+    /// <summary>OpenAI-compatible base URL for AI features, e.g. "https://api.deepseek.com/v1". Empty = AI off.</summary>
+    public string AiBaseUrl { get; set; } = "";
+
+    public string AiModel { get; set; } = "";
+
+    /// <summary>The API key, encrypted with Windows DPAPI (current user only).</summary>
+    public string AiKey { get; set; } = "";
+
+    /// <summary>The model accepts images; otherwise screenshots are sent as OCR text.</summary>
+    public bool AiVision { get; set; }
+
+    /// <summary>"auto" (Chinese ⇄ English) or a language name such as "Japanese".</summary>
+    public string AiTranslateTo { get; set; } = "auto";
+
+    /// <summary>The user agreed that screenshots may be sent to the configured service.</summary>
+    public bool AiConsent { get; set; }
+
     /// <summary>Executable paths (case-insensitive) whose copies are never recorded.</summary>
     public List<string> IgnoredApps { get; set; } = [];
 

@@ -6,6 +6,8 @@ public enum ToolbarCommand
 {
     Tool,
     Redact,
+    Ask,
+    Translate,
     Undo,
     Redo,
     Pin,
@@ -46,6 +48,8 @@ public sealed class OverlayToolbar
         new(ToolbarCommand.Undo, null, "", "Capture_Undo", "Ctrl+Z"),
         new(ToolbarCommand.Redo, null, "", "Capture_Redo", "Ctrl+Y"),
         new(ToolbarCommand.Pin, null, "", "Capture_Pin", "Ctrl+T"),
+        new(ToolbarCommand.Ask, null, "\uE8F2", "Capture_Ask", ""),
+        new(ToolbarCommand.Translate, null, "\uF2B7", "Capture_Translate", ""),
         new(ToolbarCommand.Save, null, "", "Capture_Save", "Ctrl+S"),
         new(ToolbarCommand.Close, null, "", "Capture_Close", "Esc"),
         new(ToolbarCommand.Copy, null, "", "Capture_Copy", "Enter"),

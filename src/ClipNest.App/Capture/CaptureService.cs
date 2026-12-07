@@ -57,6 +57,7 @@ internal sealed class CaptureService(AppHost host) : ICaptureOutput
         {
             ShowMagnifier = host.Settings.ShowMagnifier,
             PinEnabled = true,
+            AiEnabled = host.Ai.IsConfigured,
             Recognize = host.Pins.RecognizeAsync,
             LooksSecret = SecretDetector.LooksSecret,
             Text = Loc.Get,
@@ -82,6 +83,12 @@ internal sealed class CaptureService(AppHost host) : ICaptureOutput
                 return SaveAs(image, owner?.Handle ?? 0, owner is null ? null : owner.ShowError);
             case CaptureAction.Pin:
                 host.Pins.PinCapture(image);
+                return true;
+            case CaptureAction.Ask:
+                host.Ai.Ask(new PinImage(image.Bgra, image.Width, image.Height));
+                return true;
+            case CaptureAction.Translate:
+                _ = host.Ai.TranslateAsync(new PinImage(image.Bgra, image.Width, image.Height), new PointI(image.ScreenRect.X, image.ScreenRect.Y), null);
                 return true;
             default:
                 return true;

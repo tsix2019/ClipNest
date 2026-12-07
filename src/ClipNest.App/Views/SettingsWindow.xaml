@@ -35,6 +35,9 @@
                 <NavigationViewItem Content="{l:Tr Key=Settings_Screenshot}" Tag="Screenshot">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE722;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="{l:Tr Key=Settings_Ai}" Tag="Ai">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE8F2;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="{l:Tr Key=Settings_Privacy}" Tag="Privacy">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE72E;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
@@ -172,6 +175,39 @@
                         <Border Style="{StaticResource SettingsCardStyle}">
                             <TextBlock x:Name="CaptureKeysHelp" TextWrapping="Wrap" LineHeight="24" />
                         </Border>
+                    </StackPanel>
+
+                    <!-- ===== AI ===== -->
+                    <StackPanel x:Name="AiPage" Spacing="6" Visibility="Collapsed">
+                        <TextBlock Text="{l:Tr Key=Settings_Ai}" Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,0,0,4" />
+                        <TextBlock Text="{l:Tr Key=Settings_AiIntro}" TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,12" />
+
+                        <views:SettingRow Header="{l:Tr Key=Settings_AiPreset}" Glyph="&#xE8F1;">
+                            <ComboBox x:Name="AiPresetBox" MinWidth="200" SelectionChanged="AiPresetBox_SelectionChanged" />
+                        </views:SettingRow>
+                        <views:SettingRow Header="{l:Tr Key=Settings_AiBaseUrl}" Glyph="&#xE774;">
+                            <TextBox x:Name="AiBaseUrlBox" MinWidth="320" PlaceholderText="https://api.example.com/v1" LostFocus="AiBox_LostFocus" />
+                        </views:SettingRow>
+                        <views:SettingRow Header="{l:Tr Key=Settings_AiKey}" Description="{l:Tr Key=Settings_AiKeyDesc}" Glyph="&#xE8D7;">
+                            <PasswordBox x:Name="AiKeyBox" MinWidth="320" LostFocus="AiBox_LostFocus" />
+                        </views:SettingRow>
+                        <views:SettingRow Header="{l:Tr Key=Settings_AiModel}" Glyph="&#xE950;">
+                            <TextBox x:Name="AiModelBox" MinWidth="320" LostFocus="AiBox_LostFocus" />
+                        </views:SettingRow>
+                        <views:SettingRow Header="{l:Tr Key=Settings_AiVision}" Description="{l:Tr Key=Settings_AiVisionDesc}" Glyph="&#xE722;">
+                            <ToggleSwitch x:Name="AiVisionToggle" Toggled="AiVisionToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                        </views:SettingRow>
+                        <views:SettingRow Header="{l:Tr Key=Settings_AiTranslateTo}" Glyph="&#xF2B7;">
+                            <ComboBox x:Name="AiTranslateBox" MinWidth="200" SelectionChanged="AiTranslateBox_SelectionChanged" />
+                        </views:SettingRow>
+
+                        <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
+                            <Button x:Name="AiTestButton" Content="{l:Tr Key=Settings_AiTest}" Click="AiTestButton_Click" />
+                            <ProgressRing x:Name="AiTestProgress" Width="18" Height="18" IsActive="False" />
+                            <TextBlock x:Name="AiTestResult" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="480" />
+                        </StackPanel>
+
+                        <InfoBar IsOpen="True" IsClosable="False" Severity="Informational" Margin="0,16,0,0" Message="{l:Tr Key=Settings_AiPrivacy}" />
                     </StackPanel>
 
                     <!-- ===== Privacy ===== -->

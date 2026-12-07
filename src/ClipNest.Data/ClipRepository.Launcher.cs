@@ -52,6 +52,14 @@ public sealed partial class ClipRepository
     public void UpsertFiles(IReadOnlyList<FileEntry> entries, string root, long scanId)
     {
         if (entries.Count == 0) return;
+        // Search keys (pinyin) are the expensive part: compute them before taking the lock.
+        var keys = new string[entries.Count];
+        var exts = new string[entries.Count];
+        for (var i = 0; i < entries.Count; i++)
+        {
+            keys[i] = Pinyin.SearchKey(entries[i].Name);
+            exts[i] = entries[i].IsDirectory ? "" : Path.GetExtension(entries[i].Name).ToLowerInvariant();
+        }
         lock (_lock)
         {
             _db.InTransaction(() =>
@@ -60,10 +68,10 @@ public sealed partial class ClipRepository
                     "INSERT INTO file_index(path, name, search_key, is_dir, ext, modified_at, root, scan_id) VALUES (?,?,?,?,?,?,?,?) " +
                     "ON CONFLICT(path) DO UPDATE SET name = excluded.name, search_key = excluded.search_key, is_dir = excluded.is_dir, " +
                     "ext = excluded.ext, modified_at = excluded.modified_at, root = excluded.root, scan_id = excluded.scan_id");
-                foreach (var e in entries)
+                for (var i = 0; i < entries.Count; i++)
                 {
-                    stmt.Bind(e.Path, e.Name, Pinyin.SearchKey(e.Name), e.IsDirectory, e.IsDirectory ? "" : Path.GetExtension(e.Name).ToLowerInvariant(),
-                        e.Modified, root, scanId);
+                    var e = entries[i];
+                    stmt.Bind(e.Path, e.Name, keys[i], e.IsDirectory, exts[i], e.Modified, root, scanId);
                     stmt.Step();
                     stmt.Reset();
                 }

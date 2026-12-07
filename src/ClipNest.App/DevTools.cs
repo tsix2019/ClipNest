@@ -150,6 +150,23 @@ internal static class DevTools
         var pinned = host.Pins.Count;
         host.Pins.CloseAll();
         if (pinned != 1) return $"pin count is {pinned}, expected 1";
+
+        // The "Ask AI" window builds and renders (no request is sent).
+        var chat = new Views.AiChatWindow(host, host.Ai, new Platform.Capture.PinImage(image.Bgra, image.Width, image.Height), null);
+        chat.Activate();
+        await Task.Delay(1500);
+        await SaveAsync((UIElement)chat.Content, Path.Combine(outDir, "ai-chat.png"));
+        chat.Close();
+
+        // Scrolling screenshot of a small region: frame windows, status bar, stitching, pin.
+        var region = Platform.Capture.ScreenGrabber.VirtualBounds();
+        host.Scroll.Start(new Core.Capture.RectI(region.X + 40, region.Y + 40, 360, 260));
+        await Task.Delay(1600);
+        host.Scroll.Finish();
+        await Task.Delay(800);
+        var scrollPins = host.Pins.Count;
+        host.Pins.CloseAll();
+        if (scrollPins != 1) return $"scrolling screenshot made {scrollPins} pins, expected 1";
         if (image.Width != 640 || image.Height != 400) return $"capture export is {image.Width}×{image.Height}, expected 640×400";
         if (shapes != 5) return $"capture session has {shapes} shapes, expected 5";
         return null;

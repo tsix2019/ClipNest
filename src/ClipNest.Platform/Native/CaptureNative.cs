@@ -66,6 +66,8 @@ internal static unsafe partial class User32
     [LibraryImport(Lib)] public static partial nint SetFocus(nint hwnd);
     [LibraryImport(Lib)] public static partial nint SetActiveWindow(nint hwnd);
     [LibraryImport(Lib)] public static partial uint GetDoubleClickTime();
+    [LibraryImport(Lib)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool SetCursorPos(int x, int y);
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf16)] public static partial int MessageBoxW(nint hwnd, string text, string caption, uint type);
 }
 
 internal static unsafe partial class Gdi32

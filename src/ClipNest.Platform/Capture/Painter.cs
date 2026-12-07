@@ -221,8 +221,9 @@ public sealed unsafe class Painter : IDisposable
     {
         if (text.Length == 0) text = " ";
         var layout = new RectF(0, 0, 0, 0);
+        RectF bounds;
         fixed (char* t = text)
-            GdipMeasureString(_graphics, t, text.Length, Font(family, sizePx, bold), in layout, _format, out var bounds, out _, out _);
+            GdipMeasureString(_graphics, t, text.Length, Font(family, sizePx, bold), in layout, _format, out bounds, out _, out _);
         return (bounds.Width, bounds.Height);
     }
 

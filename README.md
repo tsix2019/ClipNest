@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>把你复制过的一切，都收进一个漂亮的抽屉里。</b><br/>
-  Windows 原生剪贴板管理器，交互与视觉参考 macOS 上的 <a href="https://pasteapp.io">Paste</a>。
+  Windows 原生剪贴板管理器，还带截图、贴图和 AI。
 </p>
 
 <p align="center">
@@ -209,7 +209,7 @@ dotnet build src/ClipNest.App -c Release -p:Platform=x64
 
 ### 致谢
 
-交互和视觉设计参考了 [Paste](https://pasteapp.io)；功能设计参考了 [Ditto](https://github.com/sabrogden/Ditto)、[CopyQ](https://github.com/hluk/CopyQ)、[Maccy](https://github.com/p0deje/Maccy)、[EcoPaste](https://github.com/EcoPasteHub/EcoPaste)、[PasteBar](https://github.com/PasteBar/PasteBarApp) 和 [PowerToys](https://github.com/microsoft/PowerToys) 等优秀的开源项目。
+功能设计参考了 [Ditto](https://github.com/sabrogden/Ditto)、[CopyQ](https://github.com/hluk/CopyQ)、[Maccy](https://github.com/p0deje/Maccy)、[EcoPaste](https://github.com/EcoPasteHub/EcoPaste)、[PasteBar](https://github.com/PasteBar/PasteBarApp) 和 [PowerToys](https://github.com/microsoft/PowerToys) 等优秀的开源项目。
 
 ### 许可证
 
@@ -219,7 +219,7 @@ dotnet build src/ClipNest.App -c Release -p:Platform=x64
 
 ## English
 
-**Everything you copy, kept in one beautiful drawer.** ClipNest is a native Windows clipboard manager inspired by [Paste](https://pasteapp.io) for Mac.
+**Everything you copy, kept in one beautiful drawer.** ClipNest is a native Windows clipboard manager, with screenshots, pins and AI built in.
 
 Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> and a translucent card panel slides up from the bottom of the screen. Pick an item with the arrow keys and press <kbd>Enter</kbd> to paste it straight back into the app you were using.
 

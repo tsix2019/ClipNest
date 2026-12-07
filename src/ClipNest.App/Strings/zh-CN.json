@@ -173,7 +173,7 @@
   "Settings_Remove": "移除",
   "Settings_NoIgnoredApps": "还没有排除任何应用。",
   "Settings_Version": "版本 {0}",
-  "Settings_AboutDesc": "Windows 剪贴板管理器，灵感来自 Mac 上的 Paste。你复制的所有内容都只保存在本机。",
+  "Settings_AboutDesc": "Windows 剪贴板管理器。你复制的所有内容都只保存在本机。",
   "Settings_DataFolder": "数据文件夹",
   "Settings_OpenFolder": "打开",
   "Settings_Stats": "存储",

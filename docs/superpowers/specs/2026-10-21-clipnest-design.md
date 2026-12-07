@@ -1,6 +1,6 @@
 # ClipNest 设计文档
 
-> ClipNest：Windows 原生剪贴板管理器。逻辑、交互、视觉参考 macOS 上的 Paste（pasteapp.io），调研见 `docs/research/2026-10-21-paste-mac-teardown.md`。
+> ClipNest：Windows 原生剪贴板管理器。
 >
 > 日期：2026-10-21 · 状态：已确认（用户授权按推荐项自主推进）
 
@@ -8,7 +8,7 @@
 
 **目标**
 - 只做 Windows（10 1809+，主打 Windows 11），中英双语界面。
-- 体验对齐 Paste：屏幕底部卡片面板、即时搜索、回车粘贴回原应用、Pinboards、Paste Stack、预览与编辑、筛选搜索、图片 OCR、隐私控制。
+- 核心体验：屏幕底部卡片面板、即时搜索、回车粘贴回原应用、Pinboards、Paste Stack、预览与编辑、筛选搜索、图片 OCR、隐私控制。
 - 非功能目标：
   - 安装体积小，冷启动快。
   - 面板隐藏时内存占用低，呼出即时。
@@ -83,7 +83,7 @@ Pinboard: Id, Name, ColorIndex(0..7), SortOrder
 2. 有位图（`PNG` / `CF_DIBV5` / `CF_DIB`），且没有任何文本格式 → Image。浏览器复制图片时会同时带上 HTML 格式，这时按图片 + HTML 处理，类型记为 Image。
 3. 有文本：
    - trim 后是一个完整的 `http(s)://` URL，没有空白字符 → Link。
-   - 是颜色值 → Color。规则对齐 Paste：带 `#` 的 6 位 hex，或者不带 `#` 但含至少一个 A–F 字母的 6 位 hex。8 位带 alpha 的 hex 同样处理。
+   - 是颜色值 → Color。规则：带 `#` 的 6 位 hex，或者不带 `#` 但含至少一个 A–F 字母的 6 位 hex。8 位带 alpha 的 hex 同样处理。
    - 有 `Rich Text Format` 或 `HTML Format` → RichText。
    - 其他 → Text。
 
@@ -128,7 +128,7 @@ items_fts USING fts5(title, text, ocr_text, link_title, content='items', content
 schema_version(v INT)
 ```
 
-**关于 Pin 的语义**：Paste 里，Pin 之后历史中“仍保留该条目”，同时“一个条目只属于一个 Pinboard”。这里的实现是：Pin 时直接设置这一行的 `pinboard_id`，历史视图显示所有条目（包括已 Pin 的），Pinboard 视图只显示属于它的条目。只用一行数据，不复制。
+**关于 Pin 的语义**：Pin 之后历史中仍保留该条目，同时一个条目只属于一个 Pinboard。实现：Pin 时直接设置这一行的 `pinboard_id`，历史视图显示所有条目（包括已 Pin 的），Pinboard 视图只显示属于它的条目。只用一行数据，不复制。
 
 **搜索执行**：
 - 查询少于 3 个字符时（trigram 的限制），对 `text` 和 `title` 用 `LIKE '%q%'` 并加上 LIMIT。

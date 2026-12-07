@@ -173,7 +173,7 @@
   "Settings_Remove": "Remove",
   "Settings_NoIgnoredApps": "No ignored apps yet.",
   "Settings_Version": "Version {0}",
-  "Settings_AboutDesc": "A clipboard manager for Windows, inspired by Paste for Mac. Everything you copy is kept on this device.",
+  "Settings_AboutDesc": "A clipboard manager for Windows. Everything you copy is kept on this device.",
   "Settings_DataFolder": "Data folder",
   "Settings_OpenFolder": "Open",
   "Settings_Stats": "Storage",

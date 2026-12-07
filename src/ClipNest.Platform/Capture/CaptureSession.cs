@@ -39,6 +39,9 @@ public sealed record CaptureOptions
 
     public bool PinEnabled { get; init; }
 
+    /// <summary>Toolbar and label colors (light or dark, following the app).</summary>
+    public CaptureTheme Theme { get; init; } = CaptureTheme.Dark;
+
     /// <summary>"Ask AI" and "Translate" are available (an AI service is configured).</summary>
     public bool AiEnabled { get; init; }
 
@@ -69,7 +72,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
         MovingShape,
     }
 
-    private const uint Accent = 0xFF1E90FF;
+    private uint Accent => _options.Theme.Accent;
     private const int DimKeep = 150; // of 256
 
     private readonly Frame _frame;
@@ -80,7 +83,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
     private readonly RegionHistory _history;
     private readonly RectI _client;
     private readonly OverlayToolbar _toolbar = new();
-    private readonly Dictionary<ShapeKind, int> _sizeIndex = [];
+    private readonly Dictionary<ShapeKind, int> _sizes = [];
 
     private DibSurface? _effected; // frame + mosaic/blur
     private DibSurface? _dimmed;
@@ -94,6 +97,8 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
     private PointI _down;
     private RectI _selAtDown;
     private Handle _handle;
+    private ShapeGrip _grip;
+    private bool _draftMoving;
     private ShapeKind? _tool;
     private Shape? _draft;
     private Shape? _selected;
@@ -195,10 +200,17 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
 
     private PointI ToScreen(PointI p) => p.Offset(_frame.Bounds.X, _frame.Bounds.Y);
 
+    private int SizeFor(ShapeKind kind) => _sizes.TryGetValue(kind, out var v) ? v : ShapeEditing.DefaultSize(kind);
+
+    /// <summary>The size shown in the style bar: the selected shape's, the text being typed, or the tool's.</summary>
+    private int CurrentSize(ShapeKind kind) =>
+        _selected is not null ? ShapeEditing.SizeOf(_selected)
+        : kind == ShapeKind.Text && _textDraft is not null ? _textDraft.Style.FontSize
+        : SizeFor(kind);
+
     private ShapeStyle StyleFor(ShapeKind kind)
     {
-        var sizes = OverlayToolbar.SizesFor(kind);
-        var size = sizes[_sizeIndex.GetValueOrDefault(kind, 1)];
+        var size = SizeFor(kind);
         return kind switch
         {
             ShapeKind.Text or ShapeKind.Step => new ShapeStyle(_color, 2, size),
@@ -335,11 +347,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
                     if (!s.IsPixelEffect) AnnotationRenderer.Draw(p, s, 0, 0);
                     else if (ReferenceEquals(s, _draft)) p.Rect(s.Bounds.X, s.Bounds.Y, s.Bounds.Width - 1, s.Bounds.Height - 1, 0xC0FFFFFF, 1, dashed: true);
                 }
-                if (_selected is not null)
-                {
-                    var b = (ReferenceEquals(_selected, _moveOriginal) && _movePreview is not null ? _movePreview : _selected).Bounds.Inflate(S(3));
-                    p.Rect(b.X, b.Y, b.Width, b.Height, 0xFFFFFFFF, 1, dashed: true);
-                }
+                if (_selected is not null) DrawShapeSelection(p, ReferenceEquals(_selected, _moveOriginal) && _movePreview is not null ? _movePreview : _selected);
                 if (_textDraft is not null) DrawCaret(p, _textDraft);
                 p.Clip(d);
             }
@@ -351,10 +359,9 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
         if (ToolbarVisible)
         {
             var styleKind = _selected?.Kind ?? _tool;
-            var sizeIndex = styleKind is { } k ? _sizeIndex.GetValueOrDefault(k, 1) : 1;
-            if (_selected is not null) sizeIndex = Array.IndexOf(OverlayToolbar.SizesFor(_selected.Kind), _selected.Kind is ShapeKind.Text or ShapeKind.Step ? _selected.Style.FontSize : _selected.Style.Width);
+            var size = styleKind is { } k ? CurrentSize(k) : 0;
             var color = _selected?.Style.Color ?? _color;
-            _toolbar.Draw(p, _tool, IsEnabled, _hoverItem, styleKind, sizeIndex, color, _options.Text);
+            _toolbar.Draw(p, _options.Theme, _tool, IsEnabled, _hoverItem, styleKind, size, color, _options.Text);
         }
         DrawMagnifier(p, hdc);
     }
@@ -368,6 +375,22 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
         ToolbarCommand.Ask or ToolbarCommand.Translate => _options.AiEnabled,
         _ => true,
     };
+
+    /// <summary>A selected annotation: a dashed outline (boxes) and its grips.</summary>
+    private void DrawShapeSelection(Painter p, Shape shape)
+    {
+        if (shape.Kind is not (ShapeKind.Line or ShapeKind.Arrow))
+        {
+            var b = shape.Bounds.Inflate(S(3));
+            p.Rect(b.X, b.Y, b.Width, b.Height, Accent, 1, dashed: true);
+        }
+        var h = Math.Max(6, S(7));
+        foreach (var (_, at) in ShapeEditing.Grips(shape))
+        {
+            p.FillEllipse(at.X - h / 2f, at.Y - h / 2f, h, h, 0xFFFFFFFF);
+            p.Ellipse(at.X - h / 2f, at.Y - h / 2f, h, h, Accent, Math.Max(1, S(1.5)));
+        }
+    }
 
     private void DrawHandles(Painter p)
     {
@@ -388,8 +411,8 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
         float bw = w + S(12), bh = h + S(6);
         float x = _sel.X, y = _sel.Y - bh - S(4);
         if (y < MonitorAt(_sel.Center).Bounds.Y) y = _sel.Y + S(4);
-        p.RoundRect(x, y, bw, bh, S(4), 0xCC000000);
-        p.Text(text, x + S(6), y + S(3), size, 0xFFFFFFFF, family: Painter.FallbackFamily);
+        p.RoundRect(x, y, bw, bh, S(4), _options.Theme.LabelBackground, _options.Theme.Border);
+        p.Text(text, x + S(6), y + S(3), size, _options.Theme.LabelText, family: Painter.FallbackFamily);
     }
 
     private void DrawCaret(Painter p, Shape text)
@@ -401,7 +424,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
         float x = text.Start.X + w + 1, y = text.Start.Y + lineHeight * (lines.Length - 1);
         p.Line(x, y + 2, x, y + lineHeight - 2, text.Style.Color | 0xFF000000, Math.Max(1, S(1.5)), roundCaps: false);
         var box = text.Bounds.Inflate(S(4));
-        p.Rect(box.X, box.Y, Math.Max(box.Width, S(40)), box.Height, 0x99FFFFFF, 1, dashed: true);
+        p.Rect(box.X, box.Y, Math.Max(box.Width, S(40)), box.Height, Accent, 1, dashed: true);
     }
 
     private void DrawMagnifier(Painter p, nint hdc)
@@ -421,25 +444,26 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
         }
         // Crosshair on the center pixel.
         var c = new RectI(box.X + cells / 2 * zoom, box.Y + cells / 2 * zoom, zoom, zoom);
-        p.FillRect(box.X, c.Y + zoom / 2f - 0.5f, box.Width, 1, 0x6000BFFF);
-        p.FillRect(c.X + zoom / 2f - 0.5f, box.Y, 1, box.Height, 0x6000BFFF);
+        p.FillRect(box.X, c.Y + zoom / 2f - 0.5f, box.Width, 1, (Accent & 0x00FFFFFF) | 0x80000000);
+        p.FillRect(c.X + zoom / 2f - 0.5f, box.Y, 1, box.Height, (Accent & 0x00FFFFFF) | 0x80000000);
         p.Rect(c.X, c.Y, c.Width, c.Height, 0xFFFFFFFF, 1);
         p.Rect(box.X, box.Y, box.Width, box.Height, 0xFFFFFFFF, 1);
 
         var info = new RectI(m.X, box.Bottom, m.Width, m.Height - box.Height);
-        p.FillRect(info, 0xE6202124);
+        var theme = _options.Theme;
+        p.FillRect(info, theme.LabelBackground | 0xFF000000);
         var size = S(11);
         var pos = ToScreen(_mouse);
-        p.Text($"{pos.X}, {pos.Y}", info.X + S(6), info.Y + S(4), size, 0xFFFFFFFF, family: Painter.FallbackFamily);
+        p.Text($"{pos.X}, {pos.Y}", info.X + S(6), info.Y + S(4), size, theme.LabelText, family: Painter.FallbackFamily);
         if (_client.Contains(_mouse))
         {
             var (r, g, b) = PixelEffects.ColorAt(_frame.Bgra, _frame.Width, _mouse.X, _mouse.Y);
             var swatch = S(12);
             p.FillRect(info.X + S(6), info.Y + S(20), swatch, swatch, 0xFF000000 | (uint)(r << 16 | g << 8 | b));
-            p.Rect(info.X + S(6), info.Y + S(20), swatch, swatch, 0x80FFFFFF, 1);
-            p.Text(ColorText.Format(r, g, b, _colorFormat), info.X + S(24), info.Y + S(18), size, 0xFFFFFFFF, family: Painter.FallbackFamily);
+            p.Rect(info.X + S(6), info.Y + S(20), swatch, swatch, theme.Border, 1);
+            p.Text(ColorText.Format(r, g, b, _colorFormat), info.X + S(24), info.Y + S(18), size, theme.LabelText, family: Painter.FallbackFamily);
         }
-        p.Text(_options.Text("Capture_MagnifierHint"), info.X + S(6), info.Y + S(35), S(10), 0xA0FFFFFF);
+        p.Text(_options.Text("Capture_MagnifierHint"), info.X + S(6), info.Y + S(35), S(10), (theme.LabelText & 0x00FFFFFF) | 0xA0000000);
     }
 
     // ---------- input ----------
@@ -456,7 +480,16 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
             case Mode.MovingShape:
                 return 32646; // IDC_SIZEALL
         }
-        if (_textDraft is not null && _textDraft.Bounds.Contains(p)) return 32513; // IDC_IBEAM
+        if (_textDraft is not null && _textDraft.Bounds.Inflate(S(4)).Contains(p)) return 32646; // drag to move the text box
+        if (_selected is not null && ShapeEditing.GripAt(_selected, p, S(6)) is { } grip)
+            return grip switch
+            {
+                ShapeGrip.TopLeft or ShapeGrip.BottomRight or ShapeGrip.Size => 32642, // IDC_SIZENWSE
+                ShapeGrip.TopRight or ShapeGrip.BottomLeft => 32643,                 // IDC_SIZENESW
+                _ => 32646,
+            };
+        if (_sel.Contains(p) && Document.HitTest(p, S(4)) is { } shape)
+            return _tool == ShapeKind.Text && shape.Kind == ShapeKind.Text ? 32513 : 32646;
         var handle = SelectionMath.HitTest(_sel, p, S(6));
         if (_tool is { } tool && _sel.Contains(p) && handle == Handle.Move) return tool == ShapeKind.Text ? 32513 : 32515;
         if (_tool is null && _sel.Contains(p) && Document.HitTest(p, S(4)) is not null) return 32646;
@@ -470,6 +503,15 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
         if (button == MouseButton.Right)
         {
             RightClick();
+            return;
+        }
+        if (button == MouseButton.Middle)
+        {
+            // Middle click pins (the selection, or the highlighted window before selecting).
+            if (!_options.PinEnabled) return;
+            CommitText();
+            if (!HasSelection) _sel = _hover;
+            Finish(CaptureAction.Pin);
             return;
         }
         if (button != MouseButton.Left) return;
@@ -490,8 +532,14 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
 
         if (_textDraft is not null)
         {
-            var inside = _textDraft.Bounds.Inflate(S(4)).Contains(p);
-            if (inside) return;
+            if (_textDraft.Bounds.Inflate(S(4)).Contains(p))
+            {
+                // Drag the text box while typing.
+                _draftMoving = true;
+                _down = p;
+                Window?.CaptureMouse(true);
+                return;
+            }
             CommitText();
             if (_tool == ShapeKind.Text && _sel.Contains(p)) StartText(p);
             Refresh();
@@ -540,6 +588,24 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
 
     private void MouseDownSelected(PointI p)
     {
+        // A grip of the selected annotation, then any annotation under the mouse: these win over drawing.
+        if (_selected is not null && ShapeEditing.GripAt(_selected, p, S(6)) is { } grip)
+        {
+            StartShapeDrag(_selected, grip, p);
+            return;
+        }
+        if (_sel.Contains(p) && Document.HitTest(p, S(4)) is { } hit)
+        {
+            if (_tool == ShapeKind.Text && hit.Kind == ShapeKind.Text)
+            {
+                EditText(hit);
+                return;
+            }
+            StartShapeDrag(hit, ShapeGrip.Move, p);
+            return;
+        }
+        _selected = null;
+
         var handle = SelectionMath.HitTest(_sel, p, S(6));
         if (_tool is { } tool)
         {
@@ -570,17 +636,6 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
             }
         }
 
-        if (_sel.Contains(p) && Document.HitTest(p, S(4)) is { } shape)
-        {
-            _selected = shape;
-            _moveOriginal = shape;
-            _movePreview = null;
-            _down = p;
-            _mode = Mode.MovingShape;
-            Window?.CaptureMouse(true);
-            return;
-        }
-        _selected = null;
         if (handle != Handle.None)
         {
             StartAdjust(p, handle);
@@ -596,6 +651,17 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
         }
     }
 
+    private void StartShapeDrag(Shape shape, ShapeGrip grip, PointI p)
+    {
+        _selected = shape;
+        _moveOriginal = shape;
+        _movePreview = null;
+        _grip = grip;
+        _down = p;
+        _mode = Mode.MovingShape;
+        Window?.CaptureMouse(true);
+    }
+
     private void StartAdjust(PointI p, Handle handle)
     {
         _handle = handle;
@@ -608,6 +674,16 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
     public void OnMouseMove(PointI p)
     {
         _mouse = p;
+        if (_draftMoving && _textDraft is not null)
+        {
+            var dx = p.X - _down.X;
+            var dy = p.Y - _down.Y;
+            for (var i = 0; i < _textDraft.Points.Count; i++) _textDraft.Points[i] = _textDraft.Points[i].Offset(dx, dy);
+            _down = p;
+            PlaceIme();
+            Refresh();
+            return;
+        }
         var content = _mode is not (Mode.Hover or Mode.Selected);
         switch (_mode)
         {
@@ -628,7 +704,8 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
             case Mode.MovingShape:
                 if (_moveOriginal is not null && (p.X != _down.X || p.Y != _down.Y))
                 {
-                    _movePreview = _moveOriginal.Translated(p.X - _down.X, p.Y - _down.Y);
+                    _movePreview = ShapeEditing.Drag(_moveOriginal, _grip, _down, p, OverlayWindow.Shift);
+                    MeasureText(_movePreview);
                     if (_moveOriginal.IsPixelEffect) RecomputeEffects();
                 }
                 break;
@@ -669,6 +746,13 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
     {
         if (button != MouseButton.Left) return;
         _mouse = p;
+        if (_draftMoving)
+        {
+            _draftMoving = false;
+            Window?.CaptureMouse(false);
+            Refresh();
+            return;
+        }
         EndDrag();
         Window?.CaptureMouse(false);
         Refresh();
@@ -676,6 +760,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
 
     public void OnCaptureLost()
     {
+        _draftMoving = false;
         if (_mode is Mode.Selecting or Mode.Adjusting or Mode.Drawing or Mode.MovingShape) EndDrag();
         Refresh();
     }
@@ -735,10 +820,10 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
             _level = Math.Clamp(_level + step, -1, max);
             UpdateHover();
         }
-        else if (HasSelection && (_selected?.Kind ?? _tool) is { } kind)
+        else if (HasSelection && (_selected?.Kind ?? _tool) is not null)
         {
-            var i = Math.Clamp(_sizeIndex.GetValueOrDefault(kind, 1) - step, 0, 2);
-            ApplyStyle(new StyleHit(i, -1));
+            // Wheel up = bigger. Turning the wheel on a shape is one undo step.
+            ApplyStyle(new StyleHit(-1, -1, delta > 0 ? 1 : -1), coalesce: true);
         }
         Refresh();
     }
@@ -949,29 +1034,49 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
         Refresh();
     }
 
-    private void ApplyStyle(StyleHit hit)
+    private void ApplyStyle(StyleHit hit, bool coalesce = false)
     {
         var kind = _selected?.Kind ?? _tool;
-        if (kind is null) return;
-        if (hit.SizeIndex >= 0) _sizeIndex[kind.Value] = hit.SizeIndex;
-        if (hit.ColorIndex >= 0) _color = OverlayToolbar.Palette[hit.ColorIndex];
-        if (_selected is not null)
+        if (kind is not { } k) return;
+        if (hit.SizeIndex >= 0 || hit.Delta != 0)
         {
-            var restyled = _selected.Clone();
-            var fresh = StyleFor(kind.Value);
-            restyled.Style = hit.ColorIndex >= 0 && hit.SizeIndex < 0
-                ? _selected.Style with { Color = fresh.Color }
-                : hit.SizeIndex >= 0 && hit.ColorIndex < 0 ? fresh with { Color = _selected.Style.Color } : fresh;
-            MeasureText(restyled);
-            Document.Replace(_selected, restyled);
-            _selected = restyled;
+            var size = hit.SizeIndex >= 0
+                ? ShapeEditing.SizeRange(k).Presets[hit.SizeIndex]
+                : ShapeEditing.Step(k, CurrentSize(k), hit.Delta);
+            _sizes[k] = size;
+            if (_selected is not null)
+            {
+                ReplaceSelected(ShapeEditing.WithSize(_selected, size), coalesce);
+            }
+            else if (k == ShapeKind.Text && _textDraft is not null)
+            {
+                _textDraft.Style = _textDraft.Style with { FontSize = size };
+                MeasureText(_textDraft);
+                PlaceIme();
+            }
         }
-        if (_textDraft is not null)
+        if (hit.ColorIndex >= 0)
         {
-            _textDraft.Style = StyleFor(ShapeKind.Text);
-            MeasureText(_textDraft);
+            _color = OverlayToolbar.Palette[hit.ColorIndex];
+            if (_selected is not null && OverlayToolbar.UsesColor(_selected.Kind))
+            {
+                var recolored = _selected.Clone();
+                recolored.Style = recolored.Style with { Color = _color };
+                ReplaceSelected(recolored, coalesce: false);
+            }
+            else if (_textDraft is not null)
+            {
+                _textDraft.Style = _textDraft.Style with { Color = _color };
+            }
         }
         Refresh();
+    }
+
+    private void ReplaceSelected(Shape next, bool coalesce)
+    {
+        MeasureText(next);
+        Document.Replace(_selected!, next, coalesce);
+        _selected = next;
     }
 
     /// <summary>
@@ -990,7 +1095,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
             var lines = await recognize(pixels, sel.Width, sel.Height);
             if (_closed) return 0;
             var boxes = OcrText.FindSensitive(lines, _options.LooksSecret);
-            var block = OverlayToolbar.SizesFor(ShapeKind.Mosaic)[_sizeIndex.GetValueOrDefault(ShapeKind.Mosaic, 1)];
+            var block = SizeFor(ShapeKind.Mosaic);
             Document.AddRange(boxes.Select(b =>
             {
                 var r = b.Offset(sel.X, sel.Y).Inflate(2);

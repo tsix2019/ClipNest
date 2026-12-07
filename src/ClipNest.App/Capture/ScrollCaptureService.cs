@@ -17,7 +17,7 @@ internal sealed class ScrollCaptureService(AppHost host)
     private const int StepMs = 450;
     private const int WheelNotches = -3;
     private const int UnchangedToFinish = 3;
-    private const uint Accent = 0xFF1E90FF;
+    private const uint Accent = CaptureTheme.AccentColor;
 
     private ScrollStitcher? _stitcher;
     private RectI _rect;
@@ -114,7 +114,7 @@ internal sealed class ScrollCaptureService(AppHost host)
         p.Rect(0.5f, 0.5f, w - 1, h - 1, 0x40FFFFFF, 1);
         var text = Loc.Format("Scroll_Status", _stitcher?.Height ?? 0);
         p.Text(text, S(12), (h - S(16)) / 2f, S(12), 0xFFEDEDED);
-        p.RoundRect(_doneButton.X, _doneButton.Y, _doneButton.Width, _doneButton.Height, S(5), 0xFF0A84FF);
+        p.RoundRect(_doneButton.X, _doneButton.Y, _doneButton.Width, _doneButton.Height, S(5), Accent);
         p.TextCentered(Loc.Get("Scroll_Done"), new RectF(_doneButton.X, _doneButton.Y, _doneButton.Width, _doneButton.Height), S(12), 0xFFFFFFFF);
         p.RoundRect(_cancelButton.X, _cancelButton.Y, _cancelButton.Width, _cancelButton.Height, S(5), 0x33FFFFFF);
         p.TextCentered(Loc.Get("Scroll_Cancel"), new RectF(_cancelButton.X, _cancelButton.Y, _cancelButton.Width, _cancelButton.Height), S(12), 0xFFEDEDED);
@@ -144,8 +144,8 @@ internal sealed class ScrollCaptureService(AppHost host)
         try
         {
             var png = await Task.Run(() => host.Images.EncodePng(image.Bgra, image.Width, image.Height));
-            if (!host.Settings.ScreenshotsToHistory) host.SkipNextCopy();
             host.Writer.Write(new ClipboardPayload { Png = png }, plainText: false);
+            host.Capture.AddToHistory(png, image.Width, image.Height);
         }
         catch (Exception e)
         {

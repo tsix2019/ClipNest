@@ -56,6 +56,7 @@ internal sealed class CaptureService(AppHost host) : ICaptureOutput
         var options = new CaptureOptions
         {
             ShowMagnifier = host.Settings.ShowMagnifier,
+            Theme = ThemeManager.IsDark ? CaptureTheme.Dark : CaptureTheme.Light,
             PinEnabled = true,
             AiEnabled = host.Ai.IsConfigured,
             Recognize = host.Pins.RecognizeAsync,
@@ -116,9 +117,10 @@ internal sealed class CaptureService(AppHost host) : ICaptureOutput
         try
         {
             var png = await Task.Run(() => host.Images.EncodePng(image.Bgra, image.Width, image.Height));
-            if (!host.Settings.ScreenshotsToHistory) host.SkipNextCopy();
             if (!host.Writer.Write(new ClipboardPayload { Png = png }, plainText: false))
                 Log.Warn("Capture: could not write to the clipboard");
+            // ClipNest's own clipboard writes are not recorded by the monitor: add the screenshot here.
+            AddToHistory(png, image.Width, image.Height);
         }
         catch (Exception e)
         {
@@ -187,10 +189,13 @@ internal sealed class CaptureService(AppHost host) : ICaptureOutput
         return png;
     }
 
-    private void AddToHistory(CaptureImage image, byte[] png)
+    private void AddToHistory(CaptureImage image, byte[] png) => AddToHistory(png, image.Width, image.Height);
+
+    /// <summary>Records a screenshot in the history (unless turned off in settings).</summary>
+    public void AddToHistory(byte[] png, int width, int height)
     {
         if (!host.Settings.ScreenshotsToHistory || !host.Settings.RecordImages) return;
-        host.AddToHistory(new ClipboardSnapshot { Png = png, ImageWidth = image.Width, ImageHeight = image.Height, SourceAppPath = host.ExePath });
+        host.AddToHistory(new ClipboardSnapshot { Png = png, ImageWidth = width, ImageHeight = height, SourceAppPath = host.ExePath });
     }
 
     private static string FileName(string extension) => $"ClipNest_{DateTime.Now:yyyyMMdd_HHmmss}{extension}";

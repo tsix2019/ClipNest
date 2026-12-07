@@ -155,8 +155,9 @@ internal sealed class GifRecorder(AppHost host)
             var path = CaptureService.NextPath(folder, ".gif");
             await File.WriteAllBytesAsync(path, bytes);
             Log.Info($"GIF saved: {path} ({writer.Frames} frames, {bytes.Length / 1024} KB)");
-            if (!host.Settings.ScreenshotsToHistory) host.SkipNextCopy();
             host.Writer.Write(new ClipboardPayload { Files = [path] }, plainText: false);
+            if (host.Settings.ScreenshotsToHistory)
+                host.AddToHistory(new ClipboardSnapshot { Files = [path], SourceAppPath = host.ExePath });
             host.Tray.ShowNotification(Loc.Get("Record_Saved"), path);
             return path;
         }

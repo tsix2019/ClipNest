@@ -335,7 +335,8 @@ public sealed partial class SettingsWindow : Window
     {
         var previous = get();
         set(gesture.ToString());
-        var failed = _host.RegisterHotkeys().Count > 0;
+        // Only this shortcut matters here: another one may already be taken by some other app.
+        var failed = _host.RegisterHotkeys().Contains(gesture.ToString());
         if (failed)
         {
             set(previous);

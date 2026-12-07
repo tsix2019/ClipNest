@@ -53,6 +53,9 @@ public sealed unsafe class OverlayWindow : IDisposable
     private readonly RectI _bounds;
     private readonly Tween _alpha = new(0);
     private nint _previousForeground;
+    private bool _textInput;
+    private PointI _imeCaret;
+    private int _imeLineHeight;
 
     public OverlayWindow(RectI bounds, IOverlayInput input)
     {
@@ -116,17 +119,37 @@ public sealed unsafe class OverlayWindow : IDisposable
         else ReleaseCapture();
     }
 
-    /// <summary>Puts the IME composition and candidate windows at the text caret (client coordinates).</summary>
+    /// <summary>
+    /// Text is being typed at <paramref name="caret"/> (client coordinates): the keyboard moves to
+    /// <see cref="ImeInputWindow"/> so input methods work, with the IME shown at the caret.
+    /// </summary>
     public void SetImePosition(PointI caret, int lineHeight)
     {
-        var imc = Imm32.ImmGetContext(Handle);
-        if (imc == 0) return;
-        var pt = new POINT { X = caret.X, Y = caret.Y };
-        Imm32.ImmSetCompositionWindow(imc, new Imm32.COMPOSITIONFORM { dwStyle = Imm32.CFS_POINT, ptCurrentPos = pt });
-        var below = new POINT { X = caret.X, Y = caret.Y + lineHeight };
-        Imm32.ImmSetCandidateWindow(imc, new Imm32.CANDIDATEFORM { dwIndex = 0, dwStyle = Imm32.CFS_CANDIDATEPOS, ptCurrentPos = below });
-        Imm32.ImmReleaseContext(Handle, imc);
+        if (Handle == 0) return;
+        _textInput = true;
+        _imeCaret = caret;
+        _imeLineHeight = lineHeight;
+        // Not in the middle of a click or drag: taking the keyboard then would end the overlay's mouse capture.
+        // The button-up handler does it instead.
+        PlaceIme(activate: !MouseButtonDown());
     }
+
+    /// <summary>Text editing ended: the overlay takes the keyboard back.</summary>
+    public void EndTextInput()
+    {
+        if (!_textInput) return;
+        _textInput = false;
+        ImeInputWindow.Shared.Stop();
+        if (Handle != 0 && GetForegroundWindow() == ImeInputWindow.Shared.Handle) TakeFocus();
+    }
+
+    private void PlaceIme(bool activate)
+    {
+        var screen = new PointI(_bounds.X + _imeCaret.X, _bounds.Y + _imeCaret.Y);
+        ImeInputWindow.Shared.Place(Handle, screen, _imeLineHeight, activate);
+    }
+
+    private static bool MouseButtonDown() => (GetAsyncKeyState(0x01) & 0x8000) != 0 || (GetAsyncKeyState(0x02) & 0x8000) != 0;
 
     /// <summary>
     /// Takes the keyboard back when clicked: if something else became the foreground window meanwhile, typed text, Esc
@@ -139,7 +162,8 @@ public sealed unsafe class OverlayWindow : IDisposable
         SetFocus(Handle);
     }
 
-    public static bool IsKeyDown(int vk) => (GetKeyState(vk) & 0x8000) != 0;
+    // Async state: while text is typed the keys go to ImeInputWindow's thread, so this thread's key state is stale.
+    public static bool IsKeyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
 
     public static bool Ctrl => IsKeyDown(0x11);
 
@@ -165,10 +189,16 @@ public sealed unsafe class OverlayWindow : IDisposable
         var h = Handle;
         Handle = 0;
         Windows.Remove(h);
+        var typing = _textInput && GetForegroundWindow() == ImeInputWindow.Shared.Handle;
+        if (_textInput)
+        {
+            _textInput = false;
+            ImeInputWindow.Shared.Stop();
+        }
         // Give the keyboard back to the app that had it before the screenshot (otherwise Windows may pick the
         // taskbar, and typing right after a screenshot goes nowhere). We are foreground, so this is allowed.
         var previous = _previousForeground;
-        if (previous != 0 && previous != h && IsWindow(previous) && GetForegroundWindow() == h) SetForegroundWindow(previous);
+        if (previous != 0 && previous != h && IsWindow(previous) && (typing || GetForegroundWindow() == h)) SetForegroundWindow(previous);
         DestroyWindow(h);
     }
 
@@ -218,9 +248,17 @@ public sealed unsafe class OverlayWindow : IDisposable
                     return 0;
                 case WM_LBUTTONUP:
                     w._input.OnMouseUp(Point(lParam), MouseButton.Left);
+                    if (w._textInput && w.Handle != 0) w.PlaceIme(activate: true);
                     return 0;
                 case WM_RBUTTONUP:
                     w._input.OnMouseUp(Point(lParam), MouseButton.Right);
+                    if (w._textInput && w.Handle != 0) w.PlaceIme(activate: true);
+                    return 0;
+                case ImeInputWindow.WM_TEXT_CHAR:
+                    w._input.OnChar((char)wParam);
+                    return 0;
+                case ImeInputWindow.WM_TEXT_KEY:
+                    w._input.OnKeyDown((int)wParam, lParam != 0);
                     return 0;
                 case WM_MOUSEWHEEL:
                 {

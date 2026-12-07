@@ -173,6 +173,8 @@ internal static unsafe partial class User32
     [LibraryImport(Lib)] public static partial nint DefWindowProcW(nint hwnd, uint msg, nint wParam, nint lParam);
     [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf16)] public static partial nint FindWindowW(string? className, string? windowName);
     [LibraryImport(Lib)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool PostMessageW(nint hwnd, uint msg, nint wParam, nint lParam);
+    public const uint MSGFLT_ALLOW = 1;
+    [LibraryImport(Lib)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool ChangeWindowMessageFilterEx(nint hwnd, uint msg, uint action, nint changeFilterStruct);
     [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf16)] public static partial uint RegisterWindowMessageW(string name);
 
     [LibraryImport(Lib, SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool AddClipboardFormatListener(nint hwnd);
@@ -249,6 +251,29 @@ internal static unsafe partial class User32
     [LibraryImport(Lib)] public static partial int GetClassNameW(nint hwnd, char* name, int max);
 
     [LibraryImport(Lib, SetLastError = true)] public static partial nint SetWindowsHookExW(int idHook, delegate* unmanaged<int, nint, nint, nint> fn, nint hMod, uint threadId);
-    [LibraryImport(Lib)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool UnhookWindowsHookEx(nint hook);
+    [LibraryImport(Lib, SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool UnhookWindowsHookEx(nint hook);
     [LibraryImport(Lib)] public static partial nint CallNextHookEx(nint hook, int code, nint wParam, nint lParam);
+
+    // ---- thread message loop ----
+    public const uint WM_QUIT = 0x0012;
+    public const uint WM_TIMER = 0x0113;
+    public const uint PM_NOREMOVE = 0x0000;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MSG
+    {
+        public nint hwnd;
+        public uint message;
+        public nint wParam;
+        public nint lParam;
+        public uint time;
+        public POINT pt;
+        public uint lPrivate;
+    }
+
+    [LibraryImport(Lib)] public static partial int GetMessageW(out MSG msg, nint hwnd, uint filterMin, uint filterMax);
+    [LibraryImport(Lib)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool PeekMessageW(out MSG msg, nint hwnd, uint filterMin, uint filterMax, uint remove);
+    [LibraryImport(Lib)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool PostThreadMessageW(uint threadId, uint msg, nint wParam, nint lParam);
+    [LibraryImport(Lib)] public static partial nuint SetTimer(nint hwnd, nuint id, uint elapseMs, nint timerProc);
+    [LibraryImport(Lib)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool KillTimer(nint hwnd, nuint id);
 }

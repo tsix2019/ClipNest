@@ -109,6 +109,8 @@
   "Settings_RestartNow": "立即重启",
   "Settings_WinV": "使用 Win+V 打开",
   "Settings_WinVDesc": "按 Win+V 打开 ClipNest，代替 Windows 自带的剪贴板历史。关闭后 Win+V 恢复为系统功能。",
+  "Settings_RunAsAdmin": "以管理员身份运行",
+  "Settings_RunAsAdminDesc": "让 Win+V 和粘贴在以管理员身份运行的窗口（管理员终端、任务管理器等）里也能用。开启时确认一次 UAC，之后通过计划任务启动，不再弹出。此模式下与其他程序之间的拖放可能无效。",
   "Settings_Update": "更新",
   "Settings_CheckUpdate": "检查更新",
   "Settings_UpToDate": "已是最新版本。",

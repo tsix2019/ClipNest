@@ -45,7 +45,12 @@ public sealed unsafe class MessageWindow : IDisposable
         if (Handle == 0)
             throw new InvalidOperationException($"CreateWindowEx failed: {Marshal.GetLastPInvokeError()}");
         Windows[Handle] = this;
+        // A normal (non-elevated) launch must still reach an elevated instance.
+        AllowFromLowerIntegrity(SingleInstance.ActivateMessage);
     }
+
+    /// <summary>Lets processes with lower rights post <paramref name="msg"/> here when we run elevated (UIPI).</summary>
+    public void AllowFromLowerIntegrity(uint msg) => ChangeWindowMessageFilterEx(Handle, msg, MSGFLT_ALLOW, 0);
 
     /// <summary>Handlers run in registration order until one reports the message handled.</summary>
     public void AddHandler(MessageHandler handler) => _handlers.Add(handler);

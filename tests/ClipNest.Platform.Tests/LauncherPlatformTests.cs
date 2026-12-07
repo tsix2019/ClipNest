@@ -130,6 +130,7 @@ public class LauncherPlatformTests
             """;
         Assert.Equal([@"C:\A & B", @"D:\Second", @"C:\Other"], Shell.DirectoryOpus.Parse(xml));
     }
+
     /// <summary>Runs the classic Open / Save As dialog on an STA thread; returns the chosen path (null = cancelled).</summary>
     private static unsafe Task<string?> ShowFileDialog(string title, string initialDir, bool open)
     {
@@ -173,13 +174,22 @@ public class LauncherPlatformTests
         return sb.ToString();
     }
 
-    /// <summary>Opens a real dialog, jumps it to another folder with a file name, presses OK, and always closes it.</summary>
-    private static async Task AssertDialogJumps(bool open)
+    /// <summary>A real dialog opened in <see cref="Start"/>; <see cref="Target"/> is a second, empty folder.</summary>
+    private sealed record DialogUnderTest(nint Dialog, nint NameBox, string Start, string Target, Task<string?> Result)
+    {
+        /// <summary>Presses OK the way a user would and returns the path the dialog handed back.</summary>
+        public async Task<string?> PressOk()
+        {
+            ShellNative.SendMessageTimeoutW(Dialog, ShellNative.WM_COMMAND, ShellNative.IDOK, 0, ShellNative.SMTO_ABORTIFHUNG, 2000, out _);
+            return await Result.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>Opens a real Open / Save As dialog, runs <paramref name="body"/> on it, and always closes it.</summary>
+    private static async Task WithDialog(bool open, Func<DialogUnderTest, Task> body)
     {
         var start = Directory.CreateTempSubdirectory("clipnest-dlg-a-").FullName;
         var target = Directory.CreateTempSubdirectory("clipnest-dlg-b-").FullName;
-        var picked = Path.Combine(target, "picked.txt");
-        if (open) File.WriteAllText(picked, "");
         var title = "ClipNest dialog test " + Guid.NewGuid().ToString("N");
         var result = ShowFileDialog(title, start, open);
 
@@ -191,34 +201,69 @@ public class LauncherPlatformTests
             // The dialog starts from a classic template (whose name box already exists) and builds its shell view afterwards.
             WaitUntil(() => Shell.FileDialogDetector.IsFileDialog(dialog), 3000);
             TestContext.Current.TestOutputHelper?.WriteLine(DumpTree(dialog));
-
             Assert.True(Shell.FileDialogDetector.IsFileDialog(dialog), DumpTree(dialog));
-            Assert.False(Shell.FileDialogDetector.IsFileDialog(ShellNative.FindWindowW("Shell_TrayWnd", null)));
 
-            Assert.Equal(Shell.DialogJumpOutcome.Jumped, await Shell.FileDialogNavigator.SelectFileAsync(dialog, picked));
-            ShellNative.SendMessageTimeoutW(dialog, ShellNative.WM_COMMAND, ShellNative.IDOK, 0, ShellNative.SMTO_ABORTIFHUNG, 2000, out _);
-
-            var chosen = await result.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-            Assert.Equal(picked, chosen, ignoreCase: true);
+            await body(new DialogUnderTest(dialog, Shell.FileDialogDetector.FindFileNameEdit(dialog), start, target, result));
         }
         finally
         {
-            const int IDCANCEL = 2;
-            if (dialog != 0 && ShellNative.IsWindow(dialog))
+            // Also catches a dialog that showed up only after the wait above gave up.
+            for (var left = ShellNative.FindWindowW("#32770", title); left != 0; left = ShellNative.FindWindowW("#32770", title))
             {
-                User32.PostMessageW(dialog, ShellNative.WM_COMMAND, IDCANCEL, 0);
-                if (!WaitUntil(() => !ShellNative.IsWindow(dialog), 2000)) User32.PostMessageW(dialog, User32.WM_CLOSE, 0, 0);
-                WaitUntil(() => !ShellNative.IsWindow(dialog), 2000);
+                const int IDCANCEL = 2;
+                User32.PostMessageW(left, ShellNative.WM_COMMAND, IDCANCEL, 0);
+                if (!WaitUntil(() => !ShellNative.IsWindow(left), 2000)) User32.PostMessageW(left, User32.WM_CLOSE, 0, 0);
+                if (!WaitUntil(() => !ShellNative.IsWindow(left), 2000)) break;
             }
             try { await result.WaitAsync(TimeSpan.FromSeconds(3)); } catch (TimeoutException) { }
             foreach (var dir in new[] { start, target })
-                try { Directory.Delete(dir, true); } catch (IOException) { }
+                try { Directory.Delete(dir, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
 
     [Fact]
-    public Task Save_dialog_is_detected_and_jumps() => AssertDialogJumps(open: false);
+    public Task Save_dialog_is_detected_and_jumps() => WithDialog(open: false, async d =>
+    {
+        Assert.False(Shell.FileDialogDetector.IsFileDialog(ShellNative.FindWindowW("Shell_TrayWnd", null)));
+        var picked = Path.Combine(d.Target, "picked.txt");
+        Assert.Equal(Shell.DialogJumpOutcome.Jumped, await Shell.FileDialogNavigator.SelectFileAsync(d.Dialog, picked));
+        Assert.Equal(picked, await d.PressOk(), ignoreCase: true);
+    });
 
     [Fact]
-    public Task Open_dialog_is_detected_and_jumps() => AssertDialogJumps(open: true);
+    public Task Open_dialog_is_detected_and_jumps() => WithDialog(open: true, async d =>
+    {
+        var picked = Path.Combine(d.Target, "picked.txt");
+        File.WriteAllText(picked, "");
+        Assert.Equal(Shell.DialogJumpOutcome.Jumped, await Shell.FileDialogNavigator.SelectFileAsync(d.Dialog, picked));
+        Assert.Equal(picked, await d.PressOk(), ignoreCase: true);
+    });
+
+    [Fact]
+    public Task Jump_keeps_the_typed_file_name() => WithDialog(open: false, async d =>
+    {
+        Assert.True(Shell.FileDialogNavigator.SetText(d.NameBox, "keep.txt"));
+        Assert.Equal(Shell.DialogJumpOutcome.Jumped, await Shell.FileDialogNavigator.JumpToAsync(d.Dialog, d.Target));
+        Assert.Equal("keep.txt", Shell.FileDialogNavigator.GetText(d.NameBox));
+        Assert.Equal(Path.Combine(d.Target, "keep.txt"), await d.PressOk(), ignoreCase: true);
+    });
+
+    [Fact]
+    public Task Jump_to_a_missing_folder_fails_and_leaves_the_dialog_alone() => WithDialog(open: false, async d =>
+    {
+        Assert.True(Shell.FileDialogNavigator.SetText(d.NameBox, "keep.txt"));
+        var missing = Path.Combine(d.Target, "does-not-exist");
+        Assert.Equal(Shell.DialogJumpOutcome.Failed, await Shell.FileDialogNavigator.JumpToAsync(d.Dialog, missing));
+        Assert.True(ShellNative.IsWindow(d.Dialog));
+        Assert.Equal("keep.txt", Shell.FileDialogNavigator.GetText(d.NameBox));
+    });
+
+    [Fact]
+    public Task Selecting_a_relative_name_fails() => WithDialog(open: false, async d =>
+    {
+        Assert.True(Shell.FileDialogNavigator.SetText(d.NameBox, "keep.txt"));
+        Assert.Equal(Shell.DialogJumpOutcome.Failed, await Shell.FileDialogNavigator.SelectFileAsync(d.Dialog, "x.txt"));
+        Assert.True(ShellNative.IsWindow(d.Dialog));
+        Assert.Equal("keep.txt", Shell.FileDialogNavigator.GetText(d.NameBox));
+    });
 }

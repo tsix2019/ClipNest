@@ -266,4 +266,72 @@ public class LauncherPlatformTests
         Assert.True(ShellNative.IsWindow(d.Dialog));
         Assert.Equal("keep.txt", Shell.FileDialogNavigator.GetText(d.NameBox));
     });
+
+    [Fact]
+    public void Everything_search_syntax()
+    {
+        var since = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        Assert.Equal("folder: src \"my docs\"", Files.EverythingClient.BuildSearch(["src", "my docs"], Core.Launcher.FileKindFilter.Folder, null));
+        Assert.StartsWith("ext:", Files.EverythingClient.BuildSearch([], Core.Launcher.FileKindFilter.Picture, null));
+        Assert.Equal("file: dm:>=2026-12-01 a", Files.EverythingClient.BuildSearch(["a"], Core.Launcher.FileKindFilter.File, since));
+    }
+
+    private static byte[] BuildEverythingReply(out string first, out string second)
+    {
+        var data = new List<byte>();
+        void U32(uint v) => data.AddRange(BitConverter.GetBytes(v));
+        var header = 5 * 4 + 2 * 8;
+        first = "C:\\a.txt";
+        second = "C:\\dir";
+        var firstSize = 4 + (first.Length + 1) * 2 + 8;
+        U32(2); U32(2); U32(0); U32(0x44); U32(1);
+        U32(0); U32((uint)header);
+        U32(1); U32((uint)(header + firstSize));
+        U32((uint)first.Length); data.AddRange(System.Text.Encoding.Unicode.GetBytes(first + "\0")); data.AddRange(BitConverter.GetBytes(new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc).ToFileTimeUtc()));
+        U32((uint)second.Length); data.AddRange(System.Text.Encoding.Unicode.GetBytes(second + "\0")); data.AddRange(BitConverter.GetBytes(0L));
+        return data.ToArray();
+    }
+
+    [Fact]
+    public unsafe void Everything_reply_is_parsed()
+    {
+        var bytes = BuildEverythingReply(out var first, out _);
+        fixed (byte* p = bytes)
+        {
+            var list = Files.EverythingClient.ParseList(p, bytes.Length);
+            Assert.Equal(2, list.Count);
+            Assert.Equal(first, list[0].Path);
+            Assert.False(list[0].IsDirectory);
+            Assert.Equal(new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero), list[0].Modified);
+            Assert.True(list[1].IsDirectory);
+            Assert.Null(list[1].Modified);
+        }
+    }
+
+    [Fact]
+    public unsafe void Everything_truncated_reply_stays_within_bounds()
+    {
+        var bytes = BuildEverythingReply(out var first, out var second);
+        for (var cut = 0; cut < bytes.Length; cut++)
+        {
+            // Exact-size copy: any read past `cut` would be out of the array, not just past the logical length.
+            var part = new byte[cut];
+            Array.Copy(bytes, part, cut);
+            fixed (byte* p = part)
+            {
+                var list = Files.EverythingClient.ParseList(p, cut);
+                Assert.True(list.Count <= 2);
+                foreach (var r in list) Assert.True(r.Path == first || r.Path == second);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Everything_absent_returns_null()
+    {
+        using var window = new MessageWindow();
+        using var client = new Files.EverythingClient(window);
+        if (client.IsAvailable) Assert.Skip("Everything is running on this machine.");
+        Assert.Null(await client.SearchAsync("x", 10, TimeSpan.FromMilliseconds(200), CancellationToken.None));
+    }
 }

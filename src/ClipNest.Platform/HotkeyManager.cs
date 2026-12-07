@@ -28,6 +28,15 @@ public sealed class HotkeyManager : IDisposable
         return ok;
     }
 
+    /// <summary>Registers a single key with no modifiers (Esc / Enter while a scrolling capture runs).</summary>
+    public bool RegisterKey(int id, int vk)
+    {
+        Unregister(id);
+        var ok = User32.RegisterHotKey(_window.Handle, id, User32.MOD_NOREPEAT, (uint)vk);
+        if (ok) _registered.Add(id);
+        return ok;
+    }
+
     public void Unregister(int id)
     {
         if (_registered.Remove(id)) User32.UnregisterHotKey(_window.Handle, id);

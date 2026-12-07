@@ -56,7 +56,7 @@ public sealed partial class AiChatWindow : Window
             CornerRadius = new CornerRadius(8),
             Background = ThemeManager.Brush("CardBackgroundFillColorDefaultBrush"),
             Padding = new Thickness(8),
-            Child = new ScrollViewer { Content = picture, ZoomMode = ZoomMode.Enabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto },
+            Child = picture, // scaled to fit the pane
         };
 
         _messages = new StackPanel { Spacing = 12, Padding = new Thickness(0, 0, 12, 0) };

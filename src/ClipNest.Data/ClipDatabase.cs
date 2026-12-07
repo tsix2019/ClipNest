@@ -5,7 +5,7 @@ namespace ClipNest.Data;
 /// <summary>Opens <c>clipnest.db</c>, applies migrations and recovers from corruption.</summary>
 public static class ClipDatabase
 {
-    public const int SchemaVersion = 2;
+    public const int SchemaVersion = 3;
 
     /// <summary>Opens (creating if needed) the database. Returns the connection and whether a corrupt file was set aside.</summary>
     public static (SqliteConnection Connection, bool RecoveredFromCorruption) Open(string path)
@@ -63,6 +63,7 @@ public static class ClipDatabase
         {
             if (version < 1) conn.Execute(V1);
             if (version < 2) conn.Execute(V2);
+            if (version < 3) conn.Execute(V3);
             conn.Execute("DELETE FROM schema_version");
             conn.Execute("INSERT INTO schema_version(v) VALUES (?)", SchemaVersion);
         });
@@ -70,6 +71,29 @@ public static class ClipDatabase
 
     /// <summary>"Pin to top": 0 = normal, otherwise when it was pinned (newest pin first).</summary>
     private const string V2 = "ALTER TABLE items ADD COLUMN top_at INTEGER NOT NULL DEFAULT 0;";
+
+    /// <summary>Launcher: how often each result was picked (per query prefix), and ClipNest's own file index.</summary>
+    private const string V3 = """
+        CREATE TABLE launcher_usage(
+            key     TEXT NOT NULL,
+            prefix  TEXT NOT NULL,
+            count   INTEGER NOT NULL,
+            last_at INTEGER NOT NULL,
+            PRIMARY KEY(key, prefix)
+        );
+
+        CREATE TABLE file_index(
+            path        TEXT PRIMARY KEY COLLATE NOCASE,
+            name        TEXT NOT NULL,
+            search_key  TEXT NOT NULL,
+            is_dir      INTEGER NOT NULL,
+            ext         TEXT NOT NULL,
+            modified_at INTEGER NOT NULL,
+            root        TEXT NOT NULL COLLATE NOCASE,
+            scan_id     INTEGER NOT NULL
+        );
+        CREATE INDEX ix_file_index_root ON file_index(root, scan_id);
+        """;
 
     private const string V1 = """
         CREATE TABLE pinboards(

@@ -9,7 +9,7 @@ namespace ClipNest.Data;
 /// SQLite-backed <see cref="IClipRepository"/>. A single connection is shared and every call is serialized
 /// with a lock; individual operations take well under a millisecond, so contention is negligible.
 /// </summary>
-public sealed class ClipRepository : IClipRepository, IDisposable
+public sealed partial class ClipRepository : IClipRepository, IDisposable
 {
     private const string Columns =
         "id, kind, title, text, hash, app_path, app_name, created_at, pinboard_id, char_count, img_w, img_h, blobs, ocr_text, link_title, file_count, top_at";

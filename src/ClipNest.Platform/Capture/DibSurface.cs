@@ -68,6 +68,20 @@ public sealed unsafe class DibSurface : IDisposable
         }
     }
 
+    /// <summary>Copies <paramref name="src"/> of this surface to <paramref name="dest"/> on another DC.</summary>
+    public void BlitTo(nint hdc, RectI src, PointI dest)
+    {
+        if (src.IsEmpty) return;
+        BitBlt(hdc, dest.X, dest.Y, src.Width, src.Height, Hdc, src.X, src.Y, SRCCOPY);
+    }
+
+    /// <summary>Scales <paramref name="src"/> into <paramref name="dest"/> without smoothing (sharp pixels for the magnifier).</summary>
+    public void StretchTo(nint hdc, RectI src, RectI dest)
+    {
+        SetStretchBltMode(hdc, COLORONCOLOR);
+        StretchBlt(hdc, dest.X, dest.Y, dest.Width, dest.Height, Hdc, src.X, src.Y, src.Width, src.Height, SRCCOPY);
+    }
+
     public byte[] ToArray()
     {
         Flush();

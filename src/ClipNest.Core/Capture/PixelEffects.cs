@@ -4,18 +4,18 @@ namespace ClipNest.Core.Capture;
 public static class PixelEffects
 {
     /// <summary>Copies <paramref name="area"/> (clipped to the image) into a new buffer.</summary>
-    public static byte[] Crop(byte[] bgra, int width, RectI area)
+    public static byte[] Crop(ReadOnlySpan<byte> bgra, int width, RectI area)
     {
         var height = bgra.Length / 4 / width;
         var a = area.Intersect(new RectI(0, 0, width, height));
         var result = new byte[a.Width * a.Height * 4];
         for (var y = 0; y < a.Height; y++)
-            Buffer.BlockCopy(bgra, ((a.Y + y) * width + a.X) * 4, result, y * a.Width * 4, a.Width * 4);
+            bgra.Slice(((a.Y + y) * width + a.X) * 4, a.Width * 4).CopyTo(result.AsSpan(y * a.Width * 4));
         return result;
     }
 
     /// <summary>Replaces each <paramref name="block"/>-sized cell of <paramref name="area"/> with its average color.</summary>
-    public static void Mosaic(byte[] bgra, int width, int height, RectI area, int block)
+    public static void Mosaic(Span<byte> bgra, int width, int height, RectI area, int block)
     {
         var a = area.Intersect(new RectI(0, 0, width, height));
         if (a.IsEmpty) return;
@@ -61,7 +61,7 @@ public static class PixelEffects
     /// Blurs <paramref name="area"/> with three box-blur passes (close to a Gaussian). Pixels outside the area are read
     /// at the edges but never written.
     /// </summary>
-    public static void Blur(byte[] bgra, int width, int height, RectI area, int radius)
+    public static void Blur(Span<byte> bgra, int width, int height, RectI area, int radius)
     {
         var a = area.Intersect(new RectI(0, 0, width, height));
         if (a.IsEmpty || radius < 1) return;
@@ -76,7 +76,7 @@ public static class PixelEffects
         {
             var row = y * a.Width * 4;
             for (var x = 0; x < a.Width; x++) buf[row + x * 4 + 3] = 255;
-            Buffer.BlockCopy(buf, row, bgra, ((a.Y + y) * width + a.X) * 4, a.Width * 4);
+            buf.AsSpan(row, a.Width * 4).CopyTo(bgra.Slice(((a.Y + y) * width + a.X) * 4));
         }
     }
 
@@ -137,7 +137,7 @@ public static class PixelEffects
     }
 
     /// <summary>The color at (x, y) as (r, g, b).</summary>
-    public static (byte R, byte G, byte B) ColorAt(byte[] bgra, int width, int x, int y)
+    public static (byte R, byte G, byte B) ColorAt(ReadOnlySpan<byte> bgra, int width, int x, int y)
     {
         var i = (y * width + x) * 4;
         return (bgra[i + 2], bgra[i + 1], bgra[i]);

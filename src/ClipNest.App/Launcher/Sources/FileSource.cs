@@ -65,7 +65,7 @@ internal sealed class FileSource(AppHost host) : ILauncherSource, IDisposable
         }
         if (found is null)
         {
-            var rows = await Task.Run(() => host.Repository.SearchFiles(new FileSearch(terms, query.Kind, query.Since, 200)), ct);
+            var rows = await Task.Run(() => host.FileStore.SearchFiles(new FileSearch(terms, query.Kind, query.Since, 200)), ct);
             found = rows.Select(r => (r.Path, r.IsDirectory)).ToList();
         }
 

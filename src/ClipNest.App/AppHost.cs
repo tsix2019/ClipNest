@@ -72,6 +72,8 @@ public sealed class AppHost : IDisposable
     public SettingsStore SettingsStore { get; private set; } = null!;
     public AppSettings Settings { get; private set; } = null!;
     public ClipRepository Repository { get; private set; } = null!;
+    /// <summary>The launcher's file index (fileindex.db): a rebuildable cache, separate from the clipboard database.</summary>
+    internal FileIndexStore FileStore { get; private set; } = null!;
     public BlobStore Blobs { get; private set; } = null!;
     public ImageProcessor Images { get; private set; } = null!;
     public AppInfoProvider Apps { get; private set; } = null!;
@@ -132,6 +134,7 @@ public sealed class AppHost : IDisposable
             Log.Error("Applying backup import", e);
         }
         Repository = ClipRepository.Open(Path.Combine(DataDirectory, "clipnest.db"), out var recovered);
+        FileStore = FileIndexStore.Open(Path.Combine(DataDirectory, "fileindex.db"), Log.Warn);
         Blobs = new BlobStore(DataDirectory);
         Images = new ImageProcessor();
         Apps = new AppInfoProvider(Path.Combine(DataDirectory, "icons"), Repository, Images);
@@ -1031,6 +1034,7 @@ public sealed class AppHost : IDisposable
         Messages?.Dispose();
         NativeIcon.Destroy(_trayIcon);
         Repository?.Dispose();
+        FileStore?.Dispose();
         if (idle) _ingestGate.Release();
     }
 }

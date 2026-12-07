@@ -79,10 +79,10 @@ internal sealed class FileIndexer : IDisposable
     {
         try
         {
-            foreach (var old in _host.Repository.FileIndexRoots().Where(r => !roots.Contains(r, StringComparer.OrdinalIgnoreCase)))
+            foreach (var old in _host.FileStore.FileIndexRoots().Where(r => !roots.Contains(r, StringComparer.OrdinalIgnoreCase)))
             {
                 ct.ThrowIfCancellationRequested();
-                _host.Repository.DeleteFilesUnderRoot(old);
+                Write(() => _host.FileStore.DeleteFilesUnderRoot(old));
             }
 
             var total = 0;
@@ -95,18 +95,18 @@ internal sealed class FileIndexer : IDisposable
                     if (batch.Count == BatchSize)
                     {
                         ct.ThrowIfCancellationRequested();
-                        _host.Repository.UpsertFiles(batch, root, scanId);
+                        Write(() => _host.FileStore.UpsertFiles(batch, root, scanId));
                         batch.Clear();
                     }
                     if (++total >= MaxEntries) break;
                 }
                 ct.ThrowIfCancellationRequested();
-                _host.Repository.UpsertFiles(batch, root, scanId);
+                Write(() => _host.FileStore.UpsertFiles(batch, root, scanId));
                 // Only the current scan may delete stale rows; a superseded one would remove what its successor wrote. A capped scan keeps older rows.
                 if (total < MaxEntries && Interlocked.Read(ref _scanId) == scanId)
                 {
                     ct.ThrowIfCancellationRequested();
-                    _host.Repository.DeleteStaleFiles(root, scanId);
+                    Write(() => _host.FileStore.DeleteStaleFiles(root, scanId));
                 }
                 if (total >= MaxEntries)
                 {
@@ -131,6 +131,19 @@ internal sealed class FileIndexer : IDisposable
         {
             if (!ct.IsCancellationRequested && Interlocked.Read(ref _scanId) == scanId) SetScanning(false); // a superseded scan leaves the flag to its successor
         }
+    }
+
+    /// <summary>
+    /// Directory enumeration runs at the lowest priority, but index writes hold the store's lock: a starved low-priority thread
+    /// must not keep a search waiting, so they run at normal priority.
+    /// </summary>
+    private static void Write(Action action)
+    {
+        var thread = Thread.CurrentThread;
+        var old = thread.Priority;
+        thread.Priority = ThreadPriority.Normal;
+        try { action(); }
+        finally { thread.Priority = old; }
     }
 
     private static IEnumerable<FileEntry> Enumerate(string root, HashSet<string> excludes, CancellationToken ct)
@@ -218,7 +231,7 @@ internal sealed class FileIndexer : IDisposable
         {
             try
             {
-                _host.Repository.DeleteFiles(deleted);
+                _host.FileStore.DeleteFiles(deleted);
                 foreach (var group in changed.GroupBy(c => c.Value, StringComparer.OrdinalIgnoreCase))
                 {
                     var entries = new List<FileEntry>();
@@ -229,7 +242,7 @@ internal sealed class FileIndexer : IDisposable
                         if (!info.Exists || (info.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
                         entries.Add(new FileEntry(info.FullName, info.Name, info is DirectoryInfo, new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero)));
                     }
-                    _host.Repository.UpsertFiles(entries, group.Key, scanId);
+                    _host.FileStore.UpsertFiles(entries, group.Key, scanId);
                 }
             }
             catch (Exception e) when (_disposed)

@@ -951,7 +951,7 @@ public sealed partial class SettingsWindow : Window
     {
         try
         {
-            var count = await Task.Run(_host.Repository.CountFiles);
+            var count = await Task.Run(_host.FileStore.CountFiles);
             if (_closed || version != _indexStatusVersion) return;
             IndexStatus.Text = Loc.Format("Settings_IndexCount", count);
         }

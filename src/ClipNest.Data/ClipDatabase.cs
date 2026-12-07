@@ -57,7 +57,12 @@ public static class ClipDatabase
     {
         conn.Execute("CREATE TABLE IF NOT EXISTS schema_version(v INTEGER NOT NULL)");
         var version = conn.Scalar<long>("SELECT v FROM schema_version LIMIT 1");
-        if (version >= SchemaVersion) return;
+        if (version >= SchemaVersion)
+        {
+            // Databases that already ran the first V3 still carry the file index, which now lives in fileindex.db. No-op when absent.
+            conn.Execute("DROP TABLE IF EXISTS file_index");
+            return;
+        }
 
         conn.InTransaction(() =>
         {
@@ -72,7 +77,7 @@ public static class ClipDatabase
     /// <summary>"Pin to top": 0 = normal, otherwise when it was pinned (newest pin first).</summary>
     private const string V2 = "ALTER TABLE items ADD COLUMN top_at INTEGER NOT NULL DEFAULT 0;";
 
-    /// <summary>Launcher: how often each result was picked (per query prefix), and ClipNest's own file index.</summary>
+    /// <summary>Launcher: how often each result was picked (per query prefix). The file index lives in fileindex.db; the DROP cleans databases that ran an earlier V3.</summary>
     private const string V3 = """
         CREATE TABLE launcher_usage(
             key     TEXT NOT NULL,
@@ -82,17 +87,7 @@ public static class ClipDatabase
             PRIMARY KEY(key, prefix)
         );
 
-        CREATE TABLE file_index(
-            path        TEXT PRIMARY KEY COLLATE NOCASE,
-            name        TEXT NOT NULL,
-            search_key  TEXT NOT NULL,
-            is_dir      INTEGER NOT NULL,
-            ext         TEXT NOT NULL,
-            modified_at INTEGER NOT NULL,
-            root        TEXT NOT NULL COLLATE NOCASE,
-            scan_id     INTEGER NOT NULL
-        );
-        CREATE INDEX ix_file_index_root ON file_index(root, scan_id);
+        DROP TABLE IF EXISTS file_index;
         """;
 
     private const string V1 = """

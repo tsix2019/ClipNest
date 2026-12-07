@@ -40,7 +40,7 @@ public sealed class AppHost : IDisposable
     }
 
     /// <summary>CLIPNEST_DATA lets tests and portable setups use another folder.</summary>
-    private static string ResolveDataDirectory() =>
+    internal static string ResolveDataDirectory() =>
         Environment.GetEnvironmentVariable("CLIPNEST_DATA") is { Length: > 0 } custom
             ? custom
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClipNest");
@@ -235,17 +235,68 @@ public sealed class AppHost : IDisposable
         }
     }
 
+    /// <summary>
+    /// The elevated scheduled task is tied to one exe and the default data folder; a portable or test copy with its
+    /// own CLIPNEST_DATA can't use it.
+    /// </summary>
+    public static bool CanRunAsAdmin => Environment.GetEnvironmentVariable("CLIPNEST_DATA") is not { Length: > 0 };
+
+    private readonly Lock _startupGate = new();
+
+    /// <summary>
+    /// Matches sign-in start to the settings: the Run key normally; the elevated scheduled task (and no Run key)
+    /// when running as administrator. Only an elevated ClipNest can create or delete the task, so this also
+    /// finishes switching the setting after the elevated restart. Runs in the background (schtasks is slow).
+    /// </summary>
     public void SyncStartupRegistration()
     {
-        try
+        var runAsAdmin = Settings.RunAsAdmin && CanRunAsAdmin;
+        var atSignIn = Settings.LaunchAtStartup;
+        var exe = ExePath;
+        _ = Task.Run(() =>
         {
-            if (StartupRegistration.IsEnabled() != Settings.LaunchAtStartup)
-                StartupRegistration.SetEnabled(Settings.LaunchAtStartup, ExePath);
-        }
-        catch (Exception e)
+            lock (_startupGate)
+            {
+                try
+                {
+                    var viaTask = false;
+                    if (AdminLaunch.IsElevated && CanRunAsAdmin)
+                    {
+                        if (runAsAdmin) viaTask = AdminLaunch.CreateTask(exe, atSignIn);
+                        else AdminLaunch.DeleteTask();
+                    }
+                    var runKey = atSignIn && !viaTask;
+                    if (StartupRegistration.IsEnabled() != runKey) StartupRegistration.SetEnabled(runKey, exe);
+                }
+                catch (Exception e)
+                {
+                    Log.Error("Startup registration", e);
+                }
+            }
+        });
+    }
+
+    /// <summary>
+    /// Turns "run as administrator" on or off. Turning it on without admin rights restarts ClipNest elevated (one UAC
+    /// prompt); returns false when the user declined, with the setting left off.
+    /// </summary>
+    public bool SetRunAsAdmin(bool on)
+    {
+        Settings.RunAsAdmin = on;
+        SaveSettings();
+        if (on && !AdminLaunch.IsElevated)
         {
-            Log.Error("Startup registration", e);
+            if (AdminLaunch.StartElevated(ExePath, $"--restart-after {Environment.ProcessId}"))
+            {
+                Quit();
+                return true;
+            }
+            Settings.RunAsAdmin = false;
+            SaveSettings();
+            return false;
         }
+        SyncStartupRegistration();
+        return true;
     }
 
     public void SaveSettings() => SettingsStore.Save(Settings);

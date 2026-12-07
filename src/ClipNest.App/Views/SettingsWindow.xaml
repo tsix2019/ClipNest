@@ -117,6 +117,9 @@
                         <views:SettingRow Header="{l:Tr Key=Settings_WinV}" Description="{l:Tr Key=Settings_WinVDesc}" Glyph="&#xE77F;">
                             <ToggleSwitch x:Name="WinVToggle" Toggled="WinVToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
                         </views:SettingRow>
+                        <views:SettingRow Header="{l:Tr Key=Settings_RunAsAdmin}" Description="{l:Tr Key=Settings_RunAsAdminDesc}" Glyph="&#xE7EF;">
+                            <ToggleSwitch x:Name="AdminToggle" Toggled="AdminToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                        </views:SettingRow>
 
                         <InfoBar x:Name="HotkeyError" Severity="Error" IsClosable="False" Message="{l:Tr Key=Settings_HotkeyTaken}" />
 

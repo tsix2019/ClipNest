@@ -37,21 +37,42 @@ public sealed class SingleInstance : IDisposable
 
     public static SingleInstance? TryAcquire(string name)
     {
-        var mutex = new Mutex(initiallyOwned: true, @"Local\" + name, out var created);
-        if (created) return new SingleInstance(mutex);
+        Mutex mutex;
+        try
+        {
+            mutex = new Mutex(initiallyOwned: true, @"Local\" + name, out var created);
+            if (created) return new SingleInstance(mutex);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null; // an elevated instance owns it: it is running
+        }
         mutex.Dispose();
         return null;
     }
 
     /// <param name="toggle">True: show the panel if hidden, hide it if shown. False: always show.</param>
-    public static void SignalExisting(bool toggle = false)
+    /// <returns>False when no instance was found or it could not be reached.</returns>
+    public static bool SignalExisting(bool toggle = false)
     {
         var hwnd = FindWindowW(MessageWindow.ClassName, null);
-        if (hwnd == 0) return;
+        if (hwnd == 0) return false;
         // We were just launched by the user, so we may set the foreground: hand that right to the running instance.
         GetWindowThreadProcessId(hwnd, out var pid);
         AllowSetForegroundWindow(pid);
-        PostMessageW(hwnd, ActivateMessage, toggle ? 1 : 0, 0);
+        return PostMessageW(hwnd, ActivateMessage, toggle ? 1 : 0, 0);
+    }
+
+    /// <summary>Waits for a starting instance to come up, then signals it.</summary>
+    public static bool SignalWhenRunning(bool toggle, TimeSpan timeout)
+    {
+        var deadline = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
+        while (Environment.TickCount64 < deadline)
+        {
+            if (SignalExisting(toggle)) return true;
+            Thread.Sleep(100);
+        }
+        return false;
     }
 
     public void Dispose()

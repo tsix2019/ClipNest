@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using ClipNest.App.Launcher;
 using ClipNest.Core.Launcher;
 using ClipNest.Platform;
@@ -37,7 +38,9 @@ public sealed partial class LauncherWindow : Window
     private LauncherItem? _menuItem;
     private int _selected;
     private CancellationTokenSource? _search;
-    private (LauncherAction Action, long At)? _pendingConfirm;
+    private (string Key, string Title, string Shortcut, long At)? _pendingConfirm;
+    private readonly Stopwatch _sinceShow = new();
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _confirmTimer;
     private bool _shown;
 
     public LauncherWindow(AppHost host)
@@ -90,6 +93,24 @@ public sealed partial class LauncherWindow : Window
         Content = root;
         ThemeManager.Register(this);
 
+        _confirmTimer = host.UI.CreateTimer();
+        _confirmTimer.Interval = TimeSpan.FromMilliseconds(3000);
+        _confirmTimer.IsRepeating = false;
+        _confirmTimer.Tick += (_, _) =>
+        {
+            if (_pendingConfirm is null) return;
+            _pendingConfirm = null;
+            if (_shown && _menu is null) Render();
+        };
+
+        // The foreground lock can refuse us the focus; then no Deactivated ever comes.
+        host.Injector.ForegroundChanged += hwnd =>
+        {
+            if (!_shown || hwnd == 0 || ProcessInfo.IsOwnWindow(hwnd)) return;
+            if (_sinceShow.ElapsedMilliseconds < 500) return; // focus may still settle (tray menu closing)
+            HideNow();
+        };
+
         Activated += (_, e) =>
         {
             if (e.WindowActivationState == WindowActivationState.Deactivated && _shown) HideNow();
@@ -116,6 +137,8 @@ public sealed partial class LauncherWindow : Window
         WindowStyler.RemoveFrame(_hwnd);
         AppWindow.Show(true);
         _shown = true;
+        _sinceShow.Restart();
+        Activate();
         if (!WindowStyler.BringToFront(_hwnd)) Log.Warn("Launcher could not take the foreground");
         _box.Focus(FocusState.Programmatic);
         Fire(SearchAsync(), "Launcher search"); // empty box: recommendations
@@ -127,6 +150,7 @@ public sealed partial class LauncherWindow : Window
         _shown = false;
         _search?.Cancel();
         _pendingConfirm = null;
+        _confirmTimer.Stop();
         _service.DialogTarget = 0;
         AppWindow.Hide();
     }
@@ -361,7 +385,8 @@ public sealed partial class LauncherWindow : Window
                 _box.SelectionStart = _box.Text.Length;
                 break;
             case >= VirtualKey.Number1 and <= VirtualKey.Number9 when ctrl:
-                var n = e.Key - VirtualKey.Number1;
+            case >= VirtualKey.NumberPad1 and <= VirtualKey.NumberPad9 when ctrl:
+                var n = e.Key >= VirtualKey.NumberPad1 ? e.Key - VirtualKey.NumberPad1 : e.Key - VirtualKey.Number1;
                 if (n < _items.Count)
                 {
                     _selected = n;
@@ -416,15 +441,18 @@ public sealed partial class LauncherWindow : Window
         if (action.Confirm)
         {
             var now = Environment.TickCount64;
-            if (_pendingConfirm is not { } p || p.Action != action || now - p.At > 3000)
+            if (_pendingConfirm is not { } p || p.Key != item.Key || p.Title != action.Title || p.Shortcut != action.Shortcut || now - p.At > 3000)
             {
-                _pendingConfirm = (action, now);
+                _pendingConfirm = (item.Key, action.Title, action.Shortcut, now);
+                _confirmTimer.Stop();
+                _confirmTimer.Start();
                 CloseMenu();
                 Render();
                 return;
             }
         }
         _pendingConfirm = null;
+        _confirmTimer.Stop();
         var text = _box.Text;
         if (!action.KeepOpen) HideNow();
         await _service.RunAsync(item, action, text);

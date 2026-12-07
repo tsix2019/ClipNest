@@ -79,7 +79,7 @@ public class PainterTests
         {
             foreach (var s in doc.Shapes) AnnotationRenderer.Draw(p, s, 0, 0);
         }
-        Assert.NotEqual(0u, Pixel(surface, 40, 80));   // step circle
+        Assert.NotEqual(0u, Pixel(surface, 28, 80));   // step circle, left of the number
         Assert.True(text.TextWidth > 20 && text.TextHeight > 10, $"{text.TextWidth}×{text.TextHeight}");
         var nonBlack = 0;
         var px = surface.Pixels;

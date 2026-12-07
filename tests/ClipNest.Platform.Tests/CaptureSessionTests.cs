@@ -230,6 +230,29 @@ public class CaptureSessionTests
     }
 
     [Fact]
+    public void Watermark_marks_the_export_when_on()
+    {
+        var frame = MakeFrame();
+        var monitors = new[] { new MonitorInfo(frame.Bounds, frame.Bounds, 96) };
+        CaptureImage ExportWith(bool on)
+        {
+            var options = new CaptureOptions { WatermarkText = "ClipNest Watermark", WatermarkOn = on };
+            var session = new CaptureSession(frame, null, monitors, new FakeOutput(), options, new RegionHistory(5));
+            session.Select(new RectI(0, 0, 300, 200));
+            var image = session.Export();
+            session.Dispose();
+            return image;
+        }
+        var plain = ExportWith(false);
+        var marked = ExportWith(true);
+        var changed = 0;
+        for (var i = 0; i < plain.Bgra.Length; i += 4) if (plain.Bgra[i + 1] != marked.Bgra[i + 1]) changed++;
+        Assert.True(changed > 50, changed.ToString());
+        // Only near the bottom-right corner.
+        Assert.Equal(plain.Bgra[(10 * 300 + 10) * 4], marked.Bgra[(10 * 300 + 10) * 4]);
+    }
+
+    [Fact]
     public void Esc_cancels_without_output()
     {
         var (session, output, _) = Start();

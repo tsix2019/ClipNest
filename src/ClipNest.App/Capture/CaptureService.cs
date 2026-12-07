@@ -22,6 +22,75 @@ internal sealed class CaptureService(AppHost host) : ICaptureOutput
 
     private bool Jpeg => string.Equals(host.Settings.ScreenshotFormat, "jpg", StringComparison.OrdinalIgnoreCase);
 
+    public const int CancelDelayHotkeyId = 24;
+    private SimpleWindow? _countdown;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _countdownTimer;
+    private int _secondsLeft;
+
+    /// <summary>
+    /// Screenshot after <paramref name="seconds"/> (to open a menu or hover something first). A countdown shows in the
+    /// middle of the screen; Esc cancels.
+    /// </summary>
+    public void StartDelayed(int seconds)
+    {
+        if (_session is not null || _countdown is not null) return;
+        _secondsLeft = Math.Clamp(seconds, 1, 60);
+        var monitor = Monitors.At(Monitors.All(), OverlayWindow.CursorPosition());
+        var side = (int)(112 * monitor.Scale);
+        var area = monitor.WorkArea;
+        _countdown = new SimpleWindow(new RectI(area.X + (area.Width - side) / 2, area.Y + (area.Height - side) / 2, side, side), PaintCountdown, clickThrough: true);
+        _countdown.Show();
+        host.Hotkeys.RegisterKey(CancelDelayHotkeyId, 0x1B); // Esc
+        _countdownTimer = host.UI.CreateTimer();
+        _countdownTimer.Interval = TimeSpan.FromSeconds(1);
+        _countdownTimer.Tick += (_, _) =>
+        {
+            _secondsLeft--;
+            if (_secondsLeft > 0)
+            {
+                _countdown?.Invalidate();
+                return;
+            }
+            EndCountdown();
+            // Let the countdown leave the screen before the grab.
+            var go = host.UI.CreateTimer();
+            go.Interval = TimeSpan.FromMilliseconds(150);
+            go.IsRepeating = false;
+            go.Tick += (t, _) =>
+            {
+                t.Stop();
+                Start();
+            };
+            go.Start();
+            _countdownTimer = go;
+        };
+        _countdownTimer.Start();
+    }
+
+    public void CancelDelay()
+    {
+        if (_countdown is null) return;
+        EndCountdown();
+        Log.Info("Delayed screenshot cancelled");
+    }
+
+    private void EndCountdown()
+    {
+        _countdownTimer?.Stop();
+        host.Hotkeys.Unregister(CancelDelayHotkeyId);
+        _countdown?.Dispose();
+        _countdown = null;
+    }
+
+    private void PaintCountdown(Painter p, int w, int h)
+    {
+        p.FillRect(0, 0, w, h, 0xFF2B2B2E);
+        var ring = Math.Max(2, w / 36);
+        p.Rect(ring / 2f, ring / 2f, w - ring, h - ring, CaptureTheme.AccentColor, ring);
+        p.TextCentered(_secondsLeft.ToString(System.Globalization.CultureInfo.InvariantCulture), new RectF(0, 0, w, h * 0.92f), h / 2, 0xFFFFFFFF, bold: true,
+            family: Painter.FallbackFamily);
+    }
+
     /// <summary>Freezes the screen and opens the capture overlay.</summary>
     public void Start()
     {
@@ -57,6 +126,9 @@ internal sealed class CaptureService(AppHost host) : ICaptureOutput
         {
             ShowMagnifier = host.Settings.ShowMagnifier,
             Theme = ThemeManager.IsDark ? CaptureTheme.Dark : CaptureTheme.Light,
+            WatermarkText = host.Settings.WatermarkMode is "always" or "optional" ? host.Settings.WatermarkText : null,
+            WatermarkTiled = host.Settings.WatermarkTiled,
+            WatermarkOn = host.Settings.WatermarkMode == "always",
             PinEnabled = true,
             AiEnabled = host.Ai.IsConfigured,
             Recognize = host.Pins.RecognizeAsync,

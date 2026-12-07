@@ -74,6 +74,44 @@ public static class SelectionMath
         return Clamp(RectI.FromPoints(new PointI(l, t), new PointI(r, b)), bounds);
     }
 
+    /// <summary>
+    /// <see cref="Resize"/> that keeps <paramref name="start"/>'s proportions (Shift while dragging a corner): the
+    /// corner follows the mouse along the diagonal, the opposite corner stays put. Edges and moves are unchanged.
+    /// </summary>
+    public static RectI ResizeKeepingAspect(RectI start, Handle handle, PointI from, PointI to, RectI bounds)
+    {
+        if (handle is not (Handle.TopLeft or Handle.TopRight or Handle.BottomLeft or Handle.BottomRight) || start.IsEmpty)
+            return Resize(start, handle, from, to, bounds);
+        int l = start.X, t = start.Y, r = start.Right - 1, b = start.Bottom - 1;
+        var (fixedPoint, corner) = handle switch
+        {
+            Handle.TopLeft => (new PointI(r, b), new PointI(l, t)),
+            Handle.TopRight => (new PointI(l, b), new PointI(r, t)),
+            Handle.BottomLeft => (new PointI(r, t), new PointI(l, b)),
+            _ => (new PointI(l, t), new PointI(r, b)),
+        };
+        // Where the dragged corner would go, relative to the fixed one.
+        var dx = corner.X + (to.X - from.X) - fixedPoint.X;
+        var dy = corner.Y + (to.Y - from.Y) - fixedPoint.Y;
+        var sx = dx != 0 ? Math.Sign(dx) : Math.Sign(corner.X - fixedPoint.X) is var a && a != 0 ? a : 1;
+        var sy = dy != 0 ? Math.Sign(dy) : Math.Sign(corner.Y - fixedPoint.Y) is var c && c != 0 ? c : 1;
+        var aspect = (double)start.Width / start.Height;
+        int w = Math.Abs(dx) + 1, h = Math.Abs(dy) + 1;
+        // The larger of the two proportional boxes, so the corner always reaches the mouse.
+        if (w / aspect >= h) h = Math.Max(1, (int)Math.Round(w / aspect));
+        else w = Math.Max(1, (int)Math.Round(h * aspect));
+        var moved = new PointI(fixedPoint.X + sx * (w - 1), fixedPoint.Y + sy * (h - 1));
+        return Clamp(RectI.FromPoints(fixedPoint, moved), bounds);
+    }
+
+    /// <summary>A square from <paramref name="anchor"/> towards <paramref name="to"/> (Shift while drawing a selection).</summary>
+    public static RectI Square(PointI anchor, PointI to)
+    {
+        var side = Math.Max(Math.Abs(to.X - anchor.X), Math.Abs(to.Y - anchor.Y));
+        var corner = new PointI(anchor.X + (to.X < anchor.X ? -side : side), anchor.Y + (to.Y < anchor.Y ? -side : side));
+        return RectI.FromPoints(anchor, corner);
+    }
+
     public static RectI Nudge(RectI sel, int dx, int dy, NudgeMode mode, RectI bounds)
     {
         switch (mode)

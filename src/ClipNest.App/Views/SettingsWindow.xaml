@@ -116,6 +116,9 @@
                         <views:SettingRow Header="{l:Tr Key=Settings_CaptureHotkey}" Description="{l:Tr Key=Settings_CaptureHotkeyDesc}" Glyph="&#xE722;">
                             <views:HotkeyBox x:Name="CaptureHotkeyBox" />
                         </views:SettingRow>
+                        <views:SettingRow Header="{l:Tr Key=Settings_DelayCaptureHotkey}" Description="{l:Tr Key=Settings_DelayCaptureHotkeyDesc}" Glyph="&#xE916;">
+                            <views:HotkeyBox x:Name="DelayCaptureHotkeyBox" />
+                        </views:SettingRow>
                         <views:SettingRow Header="{l:Tr Key=Settings_PinHotkey}" Description="{l:Tr Key=Settings_PinHotkeyDesc}" Glyph="&#xE718;">
                             <views:HotkeyBox x:Name="PinHotkeyBox" />
                         </views:SettingRow>
@@ -171,6 +174,20 @@
                             <ToggleSwitch x:Name="MagnifierToggle" Toggled="MagnifierToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
                         </views:SettingRow>
 
+                        <views:SettingRow Header="{l:Tr Key=Settings_CaptureDelay}" Description="{l:Tr Key=Settings_CaptureDelayDesc}" Glyph="&#xE916;">
+                            <ComboBox x:Name="CaptureDelayBox" Width="140" SelectionChanged="CaptureDelayBox_SelectionChanged" />
+                        </views:SettingRow>
+
+                        <views:SettingRow Header="{l:Tr Key=Settings_Watermark}" Description="{l:Tr Key=Settings_WatermarkDesc}" Glyph="&#xE8D4;">
+                            <ComboBox x:Name="WatermarkModeBox" Width="200" SelectionChanged="WatermarkModeBox_SelectionChanged" />
+                        </views:SettingRow>
+                        <views:SettingRow x:Name="WatermarkTextRow" Header="{l:Tr Key=Settings_WatermarkText}" Glyph="&#xE8D2;">
+                            <TextBox x:Name="WatermarkTextBox" Width="240" MaxLength="60" LostFocus="WatermarkTextBox_LostFocus" />
+                        </views:SettingRow>
+                        <views:SettingRow x:Name="WatermarkTiledRow" Header="{l:Tr Key=Settings_WatermarkTiled}" Description="{l:Tr Key=Settings_WatermarkTiledDesc}" Glyph="&#xE80A;">
+                            <ToggleSwitch x:Name="WatermarkTiledToggle" Toggled="WatermarkTiledToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                        </views:SettingRow>
+
                         <TextBlock Text="{l:Tr Key=Settings_CaptureKeysTitle}" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,6" />
                         <Border Style="{StaticResource SettingsCardStyle}">
                             <TextBlock x:Name="CaptureKeysHelp" TextWrapping="Wrap" LineHeight="24" />
@@ -183,22 +200,27 @@
                         <TextBlock Text="{l:Tr Key=Settings_AiIntro}" TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,12" />
 
                         <views:SettingRow Header="{l:Tr Key=Settings_AiPreset}" Glyph="&#xE8F1;">
-                            <ComboBox x:Name="AiPresetBox" MinWidth="200" SelectionChanged="AiPresetBox_SelectionChanged" />
+                            <ComboBox x:Name="AiPresetBox" Width="200" SelectionChanged="AiPresetBox_SelectionChanged" />
                         </views:SettingRow>
                         <views:SettingRow Header="{l:Tr Key=Settings_AiBaseUrl}" Glyph="&#xE774;">
-                            <TextBox x:Name="AiBaseUrlBox" MinWidth="320" PlaceholderText="https://api.example.com/v1" LostFocus="AiBox_LostFocus" />
+                            <TextBox x:Name="AiBaseUrlBox" Width="320" PlaceholderText="https://api.example.com/v1" LostFocus="AiBox_LostFocus" />
                         </views:SettingRow>
                         <views:SettingRow Header="{l:Tr Key=Settings_AiKey}" Description="{l:Tr Key=Settings_AiKeyDesc}" Glyph="&#xE8D7;">
-                            <PasswordBox x:Name="AiKeyBox" MinWidth="320" LostFocus="AiBox_LostFocus" />
+                            <PasswordBox x:Name="AiKeyBox" Width="320" LostFocus="AiKey_LostFocus" />
                         </views:SettingRow>
-                        <views:SettingRow Header="{l:Tr Key=Settings_AiModel}" Glyph="&#xE950;">
-                            <TextBox x:Name="AiModelBox" MinWidth="320" LostFocus="AiBox_LostFocus" />
+                        <views:SettingRow Header="{l:Tr Key=Settings_AiModel}" Description="{l:Tr Key=Settings_AiModelDesc}" Glyph="&#xE950;">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <ComboBox x:Name="AiModelBox" Width="272" IsEditable="True" TextSubmitted="AiModelBox_TextSubmitted" SelectionChanged="AiModelBox_SelectionChanged" />
+                                <Button x:Name="AiRefreshModels" Click="AiRefreshModels_Click" Padding="9,7" ToolTipService.ToolTip="{l:Tr Key=Settings_AiRefreshModels}">
+                                    <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                                </Button>
+                            </StackPanel>
                         </views:SettingRow>
                         <views:SettingRow Header="{l:Tr Key=Settings_AiVision}" Description="{l:Tr Key=Settings_AiVisionDesc}" Glyph="&#xE722;">
                             <ToggleSwitch x:Name="AiVisionToggle" Toggled="AiVisionToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
                         </views:SettingRow>
                         <views:SettingRow Header="{l:Tr Key=Settings_AiTranslateTo}" Glyph="&#xF2B7;">
-                            <ComboBox x:Name="AiTranslateBox" MinWidth="200" SelectionChanged="AiTranslateBox_SelectionChanged" />
+                            <ComboBox x:Name="AiTranslateBox" Width="200" SelectionChanged="AiTranslateBox_SelectionChanged" />
                         </views:SettingRow>
 
                         <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">

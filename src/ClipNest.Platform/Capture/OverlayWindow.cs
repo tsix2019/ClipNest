@@ -46,8 +46,12 @@ public sealed unsafe class OverlayWindow : IDisposable
     private static readonly Dictionary<nint, OverlayWindow> Windows = [];
     private static bool _registered;
 
+    private const nuint FadeTimer = 1;
+    private const int FadeMs = 110;
+
     private readonly IOverlayInput _input;
     private readonly RectI _bounds;
+    private readonly Tween _alpha = new(0);
 
     public OverlayWindow(RectI bounds, IOverlayInput input)
     {
@@ -71,7 +75,7 @@ public sealed unsafe class OverlayWindow : IDisposable
             }
             _registered = true;
         }
-        Handle = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, ClassName, "ClipNest Capture", WS_POPUP,
+        Handle = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED, ClassName, "ClipNest Capture", WS_POPUP,
             bounds.X, bounds.Y, bounds.Width, bounds.Height, 0, 0, hInstance, 0);
         if (Handle == 0) throw new InvalidOperationException($"CreateWindowEx failed: {Marshal.GetLastPInvokeError()}");
         Windows[Handle] = this;
@@ -81,6 +85,11 @@ public sealed unsafe class OverlayWindow : IDisposable
 
     public void Show()
     {
+        // Fade in: the frozen frame looks like the live screen, so this reads as the screen dimming smoothly.
+        SetLayeredWindowAttributes(Handle, 0, 0, LWA_ALPHA);
+        _alpha.Set(0);
+        _alpha.Animate(255, FadeMs, Environment.TickCount64);
+        SetTimer(Handle, FadeTimer, 10, 0);
         SetWindowPos(Handle, HWND_TOPMOST, _bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, SWP_SHOWWINDOW);
         UpdateWindow(Handle);
         WindowStyler.BringToFront(Handle);
@@ -166,6 +175,13 @@ public sealed unsafe class OverlayWindow : IDisposable
                 }
                 case WM_ERASEBKGND:
                     return 1;
+                case WM_TIMER when wParam == (nint)FadeTimer:
+                {
+                    var now = Environment.TickCount64;
+                    SetLayeredWindowAttributes(hwnd, 0, (byte)Math.Round(w._alpha.Value(now)), LWA_ALPHA);
+                    if (!w._alpha.IsRunning(now)) KillTimer(hwnd, FadeTimer);
+                    return 0;
+                }
                 case WM_LBUTTONDOWN:
                     w._input.OnMouseDown(Point(lParam), MouseButton.Left, false);
                     return 0;

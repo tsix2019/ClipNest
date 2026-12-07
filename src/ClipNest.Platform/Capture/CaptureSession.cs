@@ -39,6 +39,15 @@ public sealed record CaptureOptions
 
     public bool PinEnabled { get; init; }
 
+    /// <summary>Watermark text; null or empty = no watermark (the toolbar button is off).</summary>
+    public string? WatermarkText { get; init; }
+
+    /// <summary>Repeat the watermark over the image instead of one corner mark.</summary>
+    public bool WatermarkTiled { get; init; }
+
+    /// <summary>The watermark starts switched on (setting "always"); otherwise the toolbar button turns it on.</summary>
+    public bool WatermarkOn { get; init; }
+
     /// <summary>Toolbar and label colors (light or dark, following the app).</summary>
     public CaptureTheme Theme { get; init; } = CaptureTheme.Dark;
 
@@ -99,6 +108,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
     private Handle _handle;
     private ShapeGrip _grip;
     private bool _draftMoving;
+    private bool _watermarkOn;
     private ShapeKind? _tool;
     private Shape? _draft;
     private Shape? _selected;
@@ -136,6 +146,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
         Document.Changed += RecomputeEffects;
 
         _mouse = OverlayWindow.CursorPosition().Offset(-frame.Bounds.X, -frame.Bounds.Y);
+        _watermarkOn = options.WatermarkOn && !string.IsNullOrWhiteSpace(options.WatermarkText);
         UpdateHover();
     }
 
@@ -347,6 +358,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
                     if (!s.IsPixelEffect) AnnotationRenderer.Draw(p, s, 0, 0);
                     else if (ReferenceEquals(s, _draft)) p.Rect(s.Bounds.X, s.Bounds.Y, s.Bounds.Width - 1, s.Bounds.Height - 1, 0xC0FFFFFF, 1, dashed: true);
                 }
+                if (_watermarkOn) Watermark.Draw(p, _sel, _options.WatermarkText!, _options.WatermarkTiled, UiScale);
                 if (_selected is not null) DrawShapeSelection(p, ReferenceEquals(_selected, _moveOriginal) && _movePreview is not null ? _movePreview : _selected);
                 if (_textDraft is not null) DrawCaret(p, _textDraft);
                 p.Clip(d);
@@ -361,7 +373,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
             var styleKind = _selected?.Kind ?? _tool;
             var size = styleKind is { } k ? CurrentSize(k) : 0;
             var color = _selected?.Style.Color ?? _color;
-            _toolbar.Draw(p, _options.Theme, _tool, IsEnabled, _hoverItem, styleKind, size, color, _options.Text);
+            _toolbar.Draw(p, _options.Theme, _tool, IsEnabled, c => c == ToolbarCommand.Watermark && _watermarkOn, _hoverItem, styleKind, size, color, _options.Text);
         }
         DrawMagnifier(p, hdc);
     }
@@ -372,6 +384,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
         ToolbarCommand.Redo => Document.CanRedo,
         ToolbarCommand.Pin => _options.PinEnabled,
         ToolbarCommand.Redact => _options.Recognize is not null && !_redacting,
+        ToolbarCommand.Watermark => !string.IsNullOrWhiteSpace(_options.WatermarkText),
         ToolbarCommand.Ask or ToolbarCommand.Translate => _options.AiEnabled,
         _ => true,
     };
@@ -451,6 +464,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
 
         var info = new RectI(m.X, box.Bottom, m.Width, m.Height - box.Height);
         var theme = _options.Theme;
+        p.Clip(m);
         p.FillRect(info, theme.LabelBackground | 0xFF000000);
         var size = S(11);
         var pos = ToScreen(_mouse);
@@ -463,7 +477,12 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
             p.Rect(info.X + S(6), info.Y + S(20), swatch, swatch, theme.Border, 1);
             p.Text(ColorText.Format(r, g, b, _colorFormat), info.X + S(24), info.Y + S(18), size, theme.LabelText, family: Painter.FallbackFamily);
         }
-        p.Text(_options.Text("Capture_MagnifierHint"), info.X + S(6), info.Y + S(35), S(10), (theme.LabelText & 0x00FFFFFF) | 0xA0000000);
+        // The hint shrinks to fit the box (long translations, high scaling).
+        var hint = _options.Text("Capture_MagnifierHint");
+        var hintSize = S(10);
+        while (hintSize > 7 && p.Measure(hint, hintSize).Width > info.Width - S(10)) hintSize--;
+        p.Text(hint, info.X + S(6), info.Y + S(35), hintSize, (theme.LabelText & 0x00FFFFFF) | 0xA0000000);
+        p.ResetClip();
     }
 
     // ---------- input ----------
@@ -692,10 +711,12 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
                 break;
             case Mode.Selecting:
                 if (Math.Abs(p.X - _down.X) >= 3 || Math.Abs(p.Y - _down.Y) >= 3)
-                    _sel = SelectionMath.Clamp(RectI.FromPoints(_down, p), _client);
+                    _sel = SelectionMath.Clamp(OverlayWindow.Shift ? SelectionMath.Square(_down, p) : RectI.FromPoints(_down, p), _client);
                 break;
             case Mode.Adjusting:
-                _sel = SelectionMath.Resize(_selAtDown, _handle, _down, p, _client);
+                _sel = OverlayWindow.Shift
+                    ? SelectionMath.ResizeKeepingAspect(_selAtDown, _handle, _down, p, _client)
+                    : SelectionMath.Resize(_selAtDown, _handle, _down, p, _client);
                 RecomputeEffects();
                 break;
             case Mode.Drawing:
@@ -856,7 +877,8 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
                 CopyColor();
                 return;
             case 0x10 when !repeat: // Shift
-                if (_mode is Mode.Hover or Mode.Selecting or Mode.Adjusting) _colorFormat = ColorText.Next(_colorFormat);
+                // Only before dragging: during a drag Shift keeps the proportions.
+                if (_mode is Mode.Hover) _colorFormat = ColorText.Next(_colorFormat);
                 break;
             case 0x25 or 0x26 or 0x27 or 0x28:
                 Arrow(vk, ctrl, shift);
@@ -1009,6 +1031,9 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
             case ToolbarCommand.Redact:
                 _ = RedactAsync();
                 return;
+            case ToolbarCommand.Watermark:
+                if (!string.IsNullOrWhiteSpace(_options.WatermarkText)) _watermarkOn = !_watermarkOn;
+                break;
             case ToolbarCommand.Ask:
                 if (_options.AiEnabled) Finish(CaptureAction.Ask);
                 return;
@@ -1198,6 +1223,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
             {
                 if (!s.IsPixelEffect) AnnotationRenderer.Draw(p, s, -sel.X, -sel.Y);
             }
+            if (_watermarkOn) Watermark.Draw(p, new RectI(0, 0, sel.Width, sel.Height), _options.WatermarkText!, _options.WatermarkTiled, UiScale);
         }
         surface.MakeOpaque();
         return new CaptureImage(surface.ToArray(), sel.Width, sel.Height, ToScreen(sel));

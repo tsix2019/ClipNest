@@ -102,6 +102,8 @@
 - **自动打码**：一键识别截图里的邮箱、手机号、身份证号、银行卡号和密钥，并盖上马赛克。
 - **滚动截图**：选区后点“滚动截图”，ClipNest 自动滚动并拼接长图（会识别固定的页眉页脚），也可以手动滚动；完成后自动复制并贴到屏幕上。
 - **录制 GIF**：选区后点“录制 GIF”，<kbd>Enter</kbd> 停止，GIF 保存到截图文件夹并复制到剪贴板。
+- **延时截图、水印**：托盘菜单或快捷键可以倒计时 3 / 5 / 10 秒后再截图；设置里可以给截图加文字水印（每次都加，或在工具栏里按需开关）。
+- **顺手的细节**：按住 <kbd>Shift</kbd> 框选为正方形、拖角时保持比例；画好的标注随时拖动和拉伸；滚轮调整粗细和字号；鼠标中键直接贴图。
 
 ### 贴图：把任何内容钉在屏幕上
 
@@ -232,6 +234,7 @@ No runtime to install, just unzip and run. The download is about 28 MB, it idles
 - **Search and filters** — just start typing. Substring matching works for CJK too, and text inside images is searchable. Filter by type, source app, date or Pinboard, or type `type:image`, `app:chrome`, `date:7d`.
 - **Screenshots** — <kbd>F1</kbd> freezes the screen. Click a highlighted window or control (the wheel or <kbd>Tab</kbd> changes the level) or drag a region; a magnifier shows coordinates and colors (<kbd>C</kbd> copies one). Nudge with the arrow keys, then annotate with rectangles, ellipses, arrows, lines, pen, highlighter, text (IME supported), step numbers, mosaic and blur — all editable, with undo. <kbd>Enter</kbd> copies, <kbd>Ctrl</kbd>+<kbd>S</kbd> saves, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> quick-saves; screenshots land in the history and their text is searchable. Works across monitors with different scaling.
 - **Auto-redact, scrolling screenshots, GIF** — one click finds emails, phone numbers, ID and card numbers and keys in a screenshot and covers them with mosaic. "Scrolling screenshot" scrolls the region and stitches a long image (sticky headers and footers are recognized). "Record GIF" records the region until you press <kbd>Enter</kbd>.
+- **Delayed screenshots and watermarks** — a 3 / 5 / 10 s countdown from the tray or a shortcut, and an optional text watermark (always, or toggled from the capture toolbar). <kbd>Shift</kbd> draws square selections and keeps proportions on corners; annotations stay movable and resizable; the wheel sets stroke and font size; middle click pins.
 - **Pins** — <kbd>Ctrl</kbd>+<kbd>T</kbd> while capturing pins the screenshot on top of everything; <kbd>F3</kbd> pins the clipboard (image, text or color) or brings back the last closed pin; any history card can be pinned too. Drag to move, wheel to zoom, <kbd>Ctrl</kbd>+wheel for opacity, <kbd>1</kbd>–<kbd>4</kbd> to rotate and flip, click-through and thumbnail modes. Text on a pin can be selected and copied (local OCR), and QR codes open directly.
 - **AI with your own key** — set up any OpenAI-compatible service (DeepSeek, Qwen, Kimi, Zhipu, OpenAI, local Ollama…) in Settings → AI, then **ask AI** about a screenshot or **translate it in place** (the translation is drawn over the original text; switch back any time). Keys are stored encrypted by Windows, and nothing is sent until you use an AI feature and agree once.
 - **Paste Stack** — <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>. Copy several things, then press <kbd>Ctrl</kbd>+<kbd>V</kbd> repeatedly to paste them in order.

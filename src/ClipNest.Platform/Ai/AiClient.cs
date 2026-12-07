@@ -128,5 +128,14 @@ public sealed class AiClient : IDisposable
         return AiProtocol.ParseCompletion(json) ?? throw new AiException(AiErrorKind.BadReply, json.Length > 200 ? json[..200] : json);
     }
 
+    /// <summary>The models the service offers (GET /models), sorted; empty when it has no such list.</summary>
+    public async Task<List<string>> ListModelsAsync(AiEndpoint endpoint, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, AiProtocol.ModelsUrl(endpoint.BaseUrl));
+        if (endpoint.Key.Length > 0) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", endpoint.Key.Trim());
+        using var response = await SendAsync(request, ct);
+        return AiProtocol.ParseModels(await response.Content.ReadAsStringAsync(ct));
+    }
+
     public void Dispose() => _http.Dispose();
 }

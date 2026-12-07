@@ -32,6 +32,43 @@ public static class AiProtocol
         return new Uri(b);
     }
 
+    /// <summary>The model list endpoint for a base URL ("…/v1" → "…/v1/models").</summary>
+    public static Uri ModelsUrl(string baseUrl)
+    {
+        var b = baseUrl.Trim().TrimEnd('/');
+        if (b.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase)) b = b[..^"/chat/completions".Length];
+        return new Uri(b + "/models");
+    }
+
+    /// <summary>Model ids from a <c>/models</c> answer ({"data":[{"id":…}]}, or Ollama's {"models":[{"name":…}]}).</summary>
+    public static List<string> ParseModels(string json)
+    {
+        var ids = new List<string>();
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            JsonElement list;
+            if (root.ValueKind == JsonValueKind.Array) list = root;
+            else if (root.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Array) list = d;
+            else if (root.TryGetProperty("models", out var m) && m.ValueKind == JsonValueKind.Array) list = m;
+            else return ids;
+            foreach (var item in list.EnumerateArray())
+            {
+                string? id = item.ValueKind == JsonValueKind.String ? item.GetString()
+                    : item.TryGetProperty("id", out var i) && i.ValueKind == JsonValueKind.String ? i.GetString()
+                    : item.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString()
+                    : null;
+                if (!string.IsNullOrWhiteSpace(id) && !ids.Contains(id)) ids.Add(id);
+            }
+        }
+        catch (JsonException)
+        {
+        }
+        ids.Sort(StringComparer.OrdinalIgnoreCase);
+        return ids;
+    }
+
     public static string BuildRequest(string model, IEnumerable<ChatMessage> messages, bool stream, double? temperature = null)
     {
         var buffer = new ArrayBufferWriter<byte>();

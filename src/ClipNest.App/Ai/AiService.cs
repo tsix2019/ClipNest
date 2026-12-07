@@ -32,6 +32,29 @@ internal sealed class AiService : IDisposable
 
     public bool Vision => _host.Settings.AiVision;
 
+    /// <summary>Models fetched from the service (may be empty).</summary>
+    public IReadOnlyList<string> Models => _host.Settings.AiModels;
+
+    /// <summary>Makes <paramref name="model"/> the default (switched in the chat window).</summary>
+    public void RememberModel(string model)
+    {
+        if (_host.Settings.AiModel == model) return;
+        _host.Settings.AiModel = model;
+        _host.SaveSettings();
+    }
+
+    /// <summary>Fetches the service's model list into the settings; returns it (empty when the service has none).</summary>
+    public async Task<List<string>> RefreshModelsAsync(CancellationToken ct)
+    {
+        var models = await Client.ListModelsAsync(Endpoint, ct);
+        if (models.Count > 0)
+        {
+            _host.Settings.AiModels = models;
+            _host.SaveSettings();
+        }
+        return models;
+    }
+
     /// <summary>Asks once whether data may go to the configured service (<paramref name="forQuestions"/>: the launcher's typed questions, not screenshots).</summary>
     public bool EnsureConsent(nint owner, bool forQuestions = false)
     {

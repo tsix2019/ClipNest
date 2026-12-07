@@ -69,6 +69,14 @@ public sealed partial class HotkeyBox : Button
             StopRecording();
             return;
         }
+        if (e.Key is VirtualKey.Back or VirtualKey.Delete && !IsDown(VirtualKey.Control) && !IsDown(VirtualKey.Menu))
+        {
+            // Clear: no shortcut for this action.
+            _gesture = default;
+            GestureChanged?.Invoke(this, default);
+            StopRecording();
+            return;
+        }
         if (e.Key is VirtualKey.Control or VirtualKey.Shift or VirtualKey.Menu or VirtualKey.LeftWindows or VirtualKey.RightWindows
             or VirtualKey.LeftControl or VirtualKey.RightControl or VirtualKey.LeftShift or VirtualKey.RightShift
             or VirtualKey.LeftMenu or VirtualKey.RightMenu)

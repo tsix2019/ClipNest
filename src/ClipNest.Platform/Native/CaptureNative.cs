@@ -67,6 +67,8 @@ internal static unsafe partial class User32
     [LibraryImport(Lib)] public static partial nint SetActiveWindow(nint hwnd);
     [LibraryImport(Lib)] public static partial uint GetDoubleClickTime();
     [LibraryImport(Lib)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool SetCursorPos(int x, int y);
+    [LibraryImport(Lib)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool TranslateMessage(in MSG msg);
+    [LibraryImport(Lib)] public static partial nint DispatchMessageW(in MSG msg);
 
     // ---- scrolling screenshots ----
     public const uint INPUT_MOUSE = 0;

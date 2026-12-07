@@ -66,7 +66,7 @@
 - 来源实现（`Services/LauncherSources/`）：`AppSource`、`CommandSource`（ClipNest 自身命令：截图、贴图、Paste Stack、打开面板、暂停记录……加系统命令：锁屏、睡眠、关机、清空回收站）、`WebSearchSource`、`CalculatorSource`、`ClipHistorySource`（调现有 `ClipRepository.Query`，Pinboard 里的片段也在其中，粘贴时照常展开占位符）、`FileSource`、`CustomCommandSource`、`AiSource`。
 - `Services/DialogJumpService.cs`：连接 `FileDialogWatcher` 和提示条窗口；候选目录 = 资源管理器打开的目录（按最近激活排序）+ 最近复制的文件所在目录（来自 ClipNest 历史）+ 最近跳转过的目录。
 - `Views/DialogJumpBar`：小提示条，WinUI 窗口（沿用 `StackWindow` 的不抢焦点、置顶写法），只创建一次，之后显示 / 隐藏复用。
-- `AppHost`：新增 `Launcher`、`DialogJump`、`AppCatalog`、`FileIndex` 属性；新热键 ID `LauncherHotkeyId=6`、`DialogJumpHotkeyId=7`（后者只在对话框处于前台时注册，离开就注销，避免占用全局 Ctrl+G）。
+- `AppHost`：新增 `Launcher`、`DialogJump`、`AppCatalog`、`FileIndex` 属性；新热键 ID `LauncherHotkeyId=7`、`DialogJumpHotkeyId=8`（6 已被 main 上的延时截图占用）（后者只在对话框处于前台时注册，离开就注销，避免占用全局 Ctrl+G）。
 
 ## 3. A 段：对话框跳转
 - 对话框成为前台 → 100 ms 内在对话框下沿外侧贴出提示条：图标 + 最多 3 个候选目录（文件夹名 + 灰色路径），第一项高亮。

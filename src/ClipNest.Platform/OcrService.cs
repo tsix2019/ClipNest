@@ -11,6 +11,10 @@ public sealed partial class OcrService
 {
     private readonly OcrEngine? _engine = OcrEngine.TryCreateFromUserProfileLanguages();
 
+    // The engine runs one recognition at a time ("Another RecognizeAsync operation is already running"): two pins,
+    // or a pin and auto-redact, queue up here.
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
     public bool IsAvailable => _engine is not null;
 
     /// <summary>Recognizes text in a PNG. Returns "" when nothing is found or OCR is unavailable.</summary>
@@ -37,7 +41,16 @@ public sealed partial class OcrService
         using var bitmap = await decoder.GetSoftwareBitmapAsync(
             BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, transform,
             ExifOrientationMode.RespectExifOrientation, ColorManagementMode.DoNotColorManage);
-        var result = await _engine.RecognizeAsync(bitmap);
+        OcrResult result;
+        await _gate.WaitAsync();
+        try
+        {
+            result = await _engine.RecognizeAsync(bitmap);
+        }
+        finally
+        {
+            _gate.Release();
+        }
         var lines = result.Lines.Select(l => JoinCjk(l.Text)).Where(t => t.Length > 0);
         return string.Join('\n', lines);
     }
@@ -55,7 +68,16 @@ public sealed partial class OcrService
         var pixels = scale == 1 ? bgra : Core.Capture.ImageOps.Resize(bgra, width, height, w, h);
 
         using var bitmap = SoftwareBitmap.CreateCopyFromBuffer(pixels.AsBuffer(), BitmapPixelFormat.Bgra8, w, h, BitmapAlphaMode.Premultiplied);
-        var result = await _engine.RecognizeAsync(bitmap);
+        OcrResult result;
+        await _gate.WaitAsync();
+        try
+        {
+            result = await _engine.RecognizeAsync(bitmap);
+        }
+        finally
+        {
+            _gate.Release();
+        }
         var lines = new List<Core.Capture.OcrLine>();
         foreach (var line in result.Lines)
         {

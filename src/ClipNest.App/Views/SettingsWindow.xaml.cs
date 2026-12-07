@@ -41,6 +41,8 @@ public sealed partial class SettingsWindow : Window
         PanelHotkeyBox.GestureChanged += PanelHotkeyBox_GestureChanged;
         StackHotkeyBox.GestureChanged += StackHotkeyBox_GestureChanged;
         CaptureHotkeyBox.GestureChanged += CaptureHotkeyBox_GestureChanged;
+        DelayCaptureHotkeyBox.GestureChanged += (_, g) =>
+            ApplyHotkey(DelayCaptureHotkeyBox, g, () => _host.Settings.DelayCaptureHotkey, v => _host.Settings.DelayCaptureHotkey = v);
         PinHotkeyBox.GestureChanged += (_, g) => ApplyHotkey(PinHotkeyBox, g, () => _host.Settings.PinHotkey, v => _host.Settings.PinHotkey = v);
         PinClickThroughHotkeyBox.GestureChanged += (_, g) =>
             ApplyHotkey(PinClickThroughHotkeyBox, g, () => _host.Settings.PinClickThroughHotkey, v => _host.Settings.PinClickThroughHotkey = v);
@@ -116,6 +118,9 @@ public sealed partial class SettingsWindow : Window
         AdminToggle.IsEnabled = AppHost.CanRunAsAdmin;
         HotkeyGesture.TryParse(s.CaptureHotkey, out var capture);
         CaptureHotkeyBox.Gesture = capture;
+        HotkeyGesture.TryParse(s.DelayCaptureHotkey, out var delayKey);
+        DelayCaptureHotkeyBox.Gesture = delayKey;
+        LoadScreenshotExtras(s);
         HotkeyGesture.TryParse(s.PinHotkey, out var pinKey);
         PinHotkeyBox.Gesture = pinKey;
         HotkeyGesture.TryParse(s.PinClickThroughHotkey, out var clickThrough);
@@ -160,8 +165,30 @@ public sealed partial class SettingsWindow : Window
         ScreenshotPage.Visibility = tag == "Screenshot" ? Visibility.Visible : Visibility.Collapsed;
         LauncherPage.Visibility = tag == "Launcher" ? Visibility.Visible : Visibility.Collapsed;
         AiPage.Visibility = tag == "Ai" ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var page in new UIElement[] { GeneralPage, ShortcutsPage, ScreenshotPage, AiPage, PrivacyPage, AboutPage })
+        {
+            if (page.Visibility == Visibility.Visible) AnimateIn(page);
+        }
         PrivacyPage.Visibility = tag == "Privacy" ? Visibility.Visible : Visibility.Collapsed;
         AboutPage.Visibility = tag == "About" ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>The page that just appeared slides up a little and fades in.</summary>
+    private static void AnimateIn(UIElement page)
+    {
+        var shift = new Microsoft.UI.Xaml.Media.TranslateTransform { Y = 14 };
+        page.RenderTransform = shift;
+        page.Opacity = 0;
+        var ease = new Microsoft.UI.Xaml.Media.Animation.CubicEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut };
+        var duration = new Duration(TimeSpan.FromMilliseconds(220));
+        var fade = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation { From = 0, To = 1, Duration = duration, EasingFunction = ease };
+        var slide = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation { From = 14, To = 0, Duration = duration, EasingFunction = ease };
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, page);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, "Opacity");
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(slide, shift);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(slide, "Y");
+        var story = new Microsoft.UI.Xaml.Media.Animation.Storyboard { Children = { fade, slide } };
+        story.Begin();
     }
 
     // ---------- general ----------
@@ -320,6 +347,7 @@ public sealed partial class SettingsWindow : Window
             _host.Hotkeys.Unregister(AppHost.CaptureHotkeyId);
             _host.Hotkeys.Unregister(AppHost.PinHotkeyId);
             _host.Hotkeys.Unregister(AppHost.PinClickThroughHotkeyId);
+            _host.Hotkeys.Unregister(AppHost.DelayCaptureHotkeyId);
             _host.Hotkeys.Unregister(AppHost.LauncherHotkeyId);
             _host.Hotkeys.Unregister(AppHost.DialogJumpHotkeyId);
             _host.UnregisterCustomCommandHotkeys();
@@ -338,6 +366,7 @@ public sealed partial class SettingsWindow : Window
         CaptureHotkeyBox.CancelRecording();
         PinHotkeyBox.CancelRecording();
         PinClickThroughHotkeyBox.CancelRecording();
+        DelayCaptureHotkeyBox.CancelRecording();
         LauncherHotkeyBox.CancelRecording();
         DialogJumpHotkeyBox.CancelRecording();
     }
@@ -359,7 +388,7 @@ public sealed partial class SettingsWindow : Window
         // Registered only while a dialog is in front, so it cannot be test-registered; compare with the other shortcuts instead.
         var text = gesture.IsValid ? gesture.ToString() : "";
         var s = _host.Settings;
-        var others = new[] { s.PanelHotkey, s.StackHotkey, s.CaptureHotkey, s.PinHotkey, s.PinClickThroughHotkey, s.LauncherHotkey }
+        var others = new[] { s.PanelHotkey, s.StackHotkey, s.CaptureHotkey, s.DelayCaptureHotkey, s.PinHotkey, s.PinClickThroughHotkey, s.LauncherHotkey }
             .Concat(s.CustomCommands.Select(c => c.Hotkey));
         if (text.Length > 0 && others.Any(o => HotkeyGesture.TryParse(o, out var og) && og.IsValid && string.Equals(og.ToString(), text, StringComparison.OrdinalIgnoreCase)))
         {
@@ -377,9 +406,10 @@ public sealed partial class SettingsWindow : Window
     private void ApplyHotkey(HotkeyBox box, HotkeyGesture gesture, Func<string> get, Action<string> set)
     {
         var previous = get();
-        set(gesture.ToString());
+        var text = gesture.IsValid ? gesture.ToString() : ""; // invalid = cleared (Delete while recording)
+        set(text);
         // Only this shortcut matters here: another one may already be taken by some other app.
-        var failed = _host.RegisterHotkeys().Contains(gesture.ToString());
+        var failed = _host.RegisterHotkeys().Contains(text) && text.Length > 0;
         if (failed)
         {
             set(previous);
@@ -419,6 +449,7 @@ public sealed partial class SettingsWindow : Window
         _host.Settings.CaptureHotkey = defaults.CaptureHotkey;
         _host.Settings.PinHotkey = defaults.PinHotkey;
         _host.Settings.PinClickThroughHotkey = defaults.PinClickThroughHotkey;
+        _host.Settings.DelayCaptureHotkey = defaults.DelayCaptureHotkey;
         _host.Settings.LauncherHotkey = defaults.LauncherHotkey;
         _host.Settings.DialogJumpHotkey = defaults.DialogJumpHotkey;
         Save();
@@ -431,6 +462,7 @@ public sealed partial class SettingsWindow : Window
         HotkeyGesture.TryParse(defaults.PinHotkey, out var pinKey);
         PinHotkeyBox.Gesture = pinKey;
         PinClickThroughHotkeyBox.Gesture = default;
+        DelayCaptureHotkeyBox.Gesture = default;
         LauncherHotkeyBox.Gesture = default;
         HotkeyGesture.TryParse(defaults.DialogJumpHotkey, out var jumpKey);
         DialogJumpHotkeyBox.Gesture = jumpKey;
@@ -979,7 +1011,7 @@ public sealed partial class SettingsWindow : Window
     private static readonly (string Key, string Url, string Model, bool Vision)[] AiPresets =
     [
         ("Settings_AiPresetCustom", "", "", false),
-        ("Settings_AiPresetDeepSeek", "https://api.deepseek.com/v1", "deepseek-chat", false),
+        ("Settings_AiPresetDeepSeek", "https://api.deepseek.com/v1", "deepseek-chat", true),
         ("Settings_AiPresetQwen", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-vl-plus", true),
         ("Settings_AiPresetKimi", "https://api.moonshot.cn/v1", "moonshot-v1-8k-vision-preview", true),
         ("Settings_AiPresetZhipu", "https://open.bigmodel.cn/api/paas/v4", "glm-4v-flash", true),
@@ -1002,7 +1034,7 @@ public sealed partial class SettingsWindow : Window
         AiPresetBox.SelectedIndex = Math.Max(0, preset);
         AiBaseUrlBox.Text = s.AiBaseUrl;
         AiKeyBox.Password = Platform.Ai.SecretStore.Unprotect(s.AiKey);
-        AiModelBox.Text = s.AiModel;
+        FillModels(s.AiModels, s.AiModel);
         AiVisionToggle.IsOn = s.AiVision;
         AiTranslateBox.Items.Clear();
         foreach (var l in AiLanguages) AiTranslateBox.Items.Add(Loc.Get(l.Key));
@@ -1021,7 +1053,88 @@ public sealed partial class SettingsWindow : Window
 
     private void AiBox_LostFocus(object sender, RoutedEventArgs e)
     {
-        if (!_loading) SaveAi();
+        if (_loading) return;
+        var urlChanged = AiBaseUrlBox.Text.Trim() != _host.Settings.AiBaseUrl;
+        SaveAi();
+        if (urlChanged) _ = RefreshModelsAsync(quiet: true);
+    }
+
+    private void AiKey_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var keyChanged = AiKeyBox.Password.Trim() != Platform.Ai.SecretStore.Unprotect(_host.Settings.AiKey);
+        SaveAi();
+        // With a key in place, fetch the service's models so they can be picked instead of typed.
+        if (keyChanged || _host.Settings.AiModels.Count == 0) _ = RefreshModelsAsync(quiet: true);
+    }
+
+    private void FillModels(IReadOnlyList<string> models, string current)
+    {
+        var was = _loading;
+        _loading = true;
+        AiModelBox.Items.Clear();
+        foreach (var m in models) AiModelBox.Items.Add(m);
+        if (current.Length > 0 && !models.Contains(current)) AiModelBox.Items.Insert(0, current);
+        AiModelBox.SelectedItem = current.Length > 0 ? current : null;
+        AiModelBox.Text = current;
+        _loading = was;
+    }
+
+    private void AiModelBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || AiModelBox.SelectedItem is not string model) return;
+        _host.Settings.AiModel = model;
+        Save();
+    }
+
+    private void AiModelBox_TextSubmitted(ComboBox sender, ComboBoxTextSubmittedEventArgs e)
+    {
+        var model = e.Text.Trim();
+        if (model.Length == 0) return;
+        _host.Settings.AiModel = model;
+        Save();
+    }
+
+    private void AiRefreshModels_Click(object sender, RoutedEventArgs e)
+    {
+        SaveAi();
+        _ = RefreshModelsAsync(quiet: false);
+    }
+
+    /// <summary>Loads the model list from the service into the picker; picks one when none is chosen yet.</summary>
+    private async Task RefreshModelsAsync(bool quiet)
+    {
+        if (_host.Settings.AiBaseUrl.Length == 0) return;
+        AiRefreshModels.IsEnabled = false;
+        AiTestProgress.IsActive = true;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var models = await _host.Ai.RefreshModelsAsync(cts.Token);
+            if (models.Count == 0)
+            {
+                if (!quiet) AiTestResult.Text = Loc.Get("Settings_AiNoModels");
+                return;
+            }
+            if (_host.Settings.AiModel.Length == 0)
+            {
+                // None chosen yet: prefer a general chat or vision model over embeddings, audio and the like.
+                _host.Settings.AiModel = models.FirstOrDefault(m => m.Contains("chat", StringComparison.OrdinalIgnoreCase) || m.Contains("vl", StringComparison.OrdinalIgnoreCase))
+                    ?? models[0];
+                Save();
+            }
+            FillModels(models, _host.Settings.AiModel);
+            AiTestResult.Text = Loc.Format("Settings_AiModelsLoaded", models.Count);
+        }
+        catch (Exception ex)
+        {
+            if (!quiet) AiTestResult.Text = Ai.AiService.Describe(ex);
+        }
+        finally
+        {
+            AiRefreshModels.IsEnabled = true;
+            AiTestProgress.IsActive = false;
+        }
     }
 
     private void AiVisionToggle_Toggled(object sender, RoutedEventArgs e)
@@ -1044,7 +1157,8 @@ public sealed partial class SettingsWindow : Window
         var url = AiBaseUrlBox.Text.Trim();
         if (s.AiBaseUrl != url) s.AiConsent = false; // a new service: ask again before sending anything
         s.AiBaseUrl = url;
-        s.AiModel = AiModelBox.Text.Trim();
+        var typed = (AiModelBox.SelectedItem as string ?? AiModelBox.Text ?? "").Trim();
+        if (typed.Length > 0) s.AiModel = typed;
         s.AiKey = Platform.Ai.SecretStore.Protect(AiKeyBox.Password.Trim());
         Save();
     }
@@ -1082,6 +1196,61 @@ public sealed partial class SettingsWindow : Window
             AiTestButton.IsEnabled = true;
             AiTestProgress.IsActive = false;
         }
+    }
+
+    // ---------- screenshot extras: delay, watermark ----------
+
+    private static readonly int[] Delays = [1, 2, 3, 5, 10];
+    private static readonly string[] WatermarkModes = ["off", "always", "optional"];
+
+    private void LoadScreenshotExtras(Core.Settings.AppSettings s)
+    {
+        CaptureDelayBox.Items.Clear();
+        foreach (var d in Delays) CaptureDelayBox.Items.Add(Loc.Format("Settings_Seconds", d));
+        var delayIndex = Array.IndexOf(Delays, s.CaptureDelaySeconds);
+        CaptureDelayBox.SelectedIndex = delayIndex >= 0 ? delayIndex : 2;
+        WatermarkModeBox.Items.Clear();
+        foreach (var key in new[] { "Settings_WatermarkOff", "Settings_WatermarkAlways", "Settings_WatermarkOptional" }) WatermarkModeBox.Items.Add(Loc.Get(key));
+        WatermarkModeBox.SelectedIndex = Math.Max(0, Array.IndexOf(WatermarkModes, s.WatermarkMode));
+        WatermarkTextBox.Text = s.WatermarkText;
+        WatermarkTiledToggle.IsOn = s.WatermarkTiled;
+        ShowWatermarkRows();
+    }
+
+    private void ShowWatermarkRows()
+    {
+        var on = WatermarkModeBox.SelectedIndex > 0;
+        WatermarkTextRow.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        WatermarkTiledRow.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void CaptureDelayBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || CaptureDelayBox.SelectedIndex < 0) return;
+        _host.Settings.CaptureDelaySeconds = Delays[CaptureDelayBox.SelectedIndex];
+        Save();
+    }
+
+    private void WatermarkModeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        ShowWatermarkRows();
+        if (_loading || WatermarkModeBox.SelectedIndex < 0) return;
+        _host.Settings.WatermarkMode = WatermarkModes[WatermarkModeBox.SelectedIndex];
+        Save();
+    }
+
+    private void WatermarkTextBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _host.Settings.WatermarkText = WatermarkTextBox.Text.Trim();
+        Save();
+    }
+
+    private void WatermarkTiledToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _host.Settings.WatermarkTiled = WatermarkTiledToggle.IsOn;
+        Save();
     }
 
     // ---------- privacy ----------

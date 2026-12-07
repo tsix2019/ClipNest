@@ -58,6 +58,16 @@ public sealed unsafe class PinWindow : IDisposable
     private bool _hovered;
     private bool _tracking;
     private bool _sizing;
+
+    // Animations (one 10 ms timer drives them): fade in/out and smooth zoom.
+    private const nuint AnimationTimer = 1;
+    private const int FadeInMs = 150, FadeOutMs = 120, ZoomMs = 130;
+    private readonly Tween _fade = new(0);
+    private readonly Tween _zoomTween = new(1);
+    private RectI _zoomFrom;
+    private PointI _zoomAnchor;
+    private bool _animating;
+    private bool _closing;
     private PinImage? _alternate;
     private bool _swapped;
     private string? _status;
@@ -103,7 +113,7 @@ public sealed unsafe class PinWindow : IDisposable
 
     public double Zoom => _zoom;
 
-    public bool IsClosed => Handle == 0;
+    public bool IsClosed => Handle == 0 || _closing;
 
     /// <summary>Text recognized in the image (null until OCR finishes).</summary>
     public IReadOnlyList<OcrLine>? Lines => _lines;
@@ -181,8 +191,49 @@ public sealed unsafe class PinWindow : IDisposable
     {
         var size = WindowSize();
         var r = ScreenRect;
+        _fade.Set(0);
+        ApplyOpacity();
         SetWindowPos(Handle, HWND_TOPMOST, r.X, r.Y, size.Width, size.Height, SWP_SHOWWINDOW | (activate ? 0 : SWP_NOACTIVATE));
         if (activate) WindowStyler.BringToFront(Handle);
+        _fade.Animate(1, FadeInMs, Environment.TickCount64);
+        StartAnimation();
+    }
+
+    private void StartAnimation()
+    {
+        if (_animating || Handle == 0) return;
+        _animating = true;
+        SetTimer(Handle, AnimationTimer, 10, 0);
+    }
+
+    /// <summary>One animation frame: opacity, zoom, and the end of a closing fade.</summary>
+    private void Animate()
+    {
+        var now = Environment.TickCount64;
+        ApplyOpacity();
+        if (_zoomTween.IsRunning(now) || _zoomTween.Value(now) != _zoom) ApplyZoomFrame(_zoomTween.Value(now));
+        if (_closing && !_fade.IsRunning(now))
+        {
+            Destroy();
+            return;
+        }
+        if (!_fade.IsRunning(now) && !_zoomTween.IsRunning(now) && Handle != 0)
+        {
+            KillTimer(Handle, AnimationTimer);
+            _animating = false;
+        }
+    }
+
+    private void ApplyZoomFrame(double zoom)
+    {
+        var from = _zoomFrom;
+        _zoom = zoom;
+        var (w, h) = WindowSize();
+        var a = _zoomAnchor;
+        var x = a.X - (int)Math.Round((a.X - from.X) * (double)w / Math.Max(1, from.Width));
+        var y = a.Y - (int)Math.Round((a.Y - from.Y) * (double)h / Math.Max(1, from.Height));
+        SetWindowPos(Handle, 0, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+        Invalidate();
     }
 
     public void SetText(IReadOnlyList<OcrLine> lines)
@@ -206,16 +257,22 @@ public sealed unsafe class PinWindow : IDisposable
     /// <summary>Where the pin was when it closed (to restore it there).</summary>
     public RectI LastRect { get; private set; }
 
+    /// <summary>Fades the pin out and destroys it. It counts as closed right away.</summary>
     public void Close()
     {
-        if (Handle == 0) return;
+        if (Handle == 0 || _closing) return;
         LastRect = ScreenRect;
-        var h = Handle;
-        Handle = 0;
-        Windows.Remove(h);
-        DestroyWindow(h);
-        Dispose();
+        _closing = true;
         _host.Closed(this);
+        _fade.Animate(0, FadeOutMs, Environment.TickCount64);
+        StartAnimation();
+    }
+
+    private void Destroy()
+    {
+        if (Handle != 0 && _animating) KillTimer(Handle, AnimationTimer);
+        _animating = false;
+        Dispose();
     }
 
     public void Dispose()
@@ -246,7 +303,8 @@ public sealed unsafe class PinWindow : IDisposable
 
     private void ApplyOpacity()
     {
-        var alpha = _clickThrough ? Math.Min(_opacity, 0.55) : _opacity;
+        if (Handle == 0) return;
+        var alpha = (_clickThrough ? Math.Min(_opacity, 0.55) : _opacity) * Math.Clamp(_fade.Value(Environment.TickCount64), 0, 1);
         SetLayeredWindowAttributes(Handle, 0, (byte)Math.Round(alpha * 255), LWA_ALPHA);
     }
 
@@ -256,9 +314,21 @@ public sealed unsafe class PinWindow : IDisposable
     }
 
     /// <summary>Zooms to <paramref name="zoom"/>, keeping the screen point <paramref name="anchor"/> where it is.</summary>
-    public void SetZoom(double zoom, PointI? anchor = null)
+    /// <param name="animate">Glide there (wheel, reset); otherwise jump (restore, thumbnail, tests).</param>
+    public void SetZoom(double zoom, PointI? anchor = null, bool animate = false)
     {
         zoom = Math.Clamp(zoom, 0.05, 10);
+        if (animate && Handle != 0)
+        {
+            var now = Environment.TickCount64;
+            _zoomFrom = ScreenRect;
+            _zoomAnchor = anchor ?? _zoomFrom.Center;
+            _zoomTween.Set(_zoom);
+            _zoomTween.Animate(zoom, ZoomMs, now);
+            StartAnimation();
+            return;
+        }
+        _zoomTween.Set(zoom);
         var r = ScreenRect;
         var a = anchor ?? r.Center;
         var oldW = Math.Max(1, r.Width);
@@ -399,7 +469,9 @@ public sealed unsafe class PinWindow : IDisposable
         }
         var step = OverlayWindow.Alt ? 0.01 : 0.1;
         _thumbnail = false;
-        SetZoom(Math.Round((_zoom + step * steps) / step) * step, OverlayWindow.CursorPosition());
+        // Steps add up from where the zoom is heading, so fast wheel turns are not lost mid-animation.
+        var target = _zoomTween.Target;
+        SetZoom(Math.Round((target + step * steps) / step) * step, OverlayWindow.CursorPosition(), animate: true);
     }
 
     private void OnKey(int vk)
@@ -479,7 +551,7 @@ public sealed unsafe class PinWindow : IDisposable
             case 1: _host.CopyImage(this); break;
             case 2: if ((SelectedText ?? AllText) is { } t) _host.CopyText(t); break;
             case 3: _host.Save(this); break;
-            case 4: _thumbnail = false; SetZoom(1); break;
+            case 4: _thumbnail = false; SetZoom(1, animate: true); break;
             case 5: Transform(ImageOps.RotateCounterClockwise, true); break;
             case 6: Transform(ImageOps.RotateClockwise, true); break;
             case 7: Transform(ImageOps.FlipHorizontal, false); break;
@@ -498,9 +570,11 @@ public sealed unsafe class PinWindow : IDisposable
     {
         if (_clickThrough) return 0;
         var r = ScreenRect;
-        if (r.Width < 4 * ResizeBorder || r.Height < 4 * ResizeBorder || !r.Contains(screen)) return 0;
-        bool left = screen.X < r.X + ResizeBorder, right = screen.X >= r.Right - ResizeBorder;
-        bool top = screen.Y < r.Y + ResizeBorder, bottom = screen.Y >= r.Bottom - ResizeBorder;
+        // The grab band follows the display scaling (8 px at 100%, 14 px at 175%).
+        var border = Math.Max(ResizeBorder, (int)Math.Round(8 * GetDpiForWindow(Handle) / 96.0));
+        if (r.Width < 4 * border || r.Height < 4 * border || !r.Contains(screen)) return 0;
+        bool left = screen.X < r.X + border, right = screen.X >= r.Right - border;
+        bool top = screen.Y < r.Y + border, bottom = screen.Y >= r.Bottom - border;
         return (top, bottom, left, right) switch
         {
             (true, _, true, _) => 13,  // HTTOPLEFT
@@ -546,6 +620,9 @@ public sealed unsafe class PinWindow : IDisposable
                 }
                 case WM_ERASEBKGND:
                     return 1;
+                case WM_TIMER when wParam == (nint)AnimationTimer:
+                    w.Animate();
+                    return 0;
                 case 0x0084: // WM_NCHITTEST: the edges resize the pin
                 {
                     var hit = w.HitTestEdges(Point(lParam));
@@ -560,6 +637,7 @@ public sealed unsafe class PinWindow : IDisposable
                     if (w._sizing && w.Current.Width > 0)
                     {
                         w._zoom = Math.Clamp((lParam & 0xFFFF) / (double)w.Current.Width, 0.05, 10);
+                        w._zoomTween.Set(w._zoom); // the wheel continues from the dragged size
                         w._thumbnail = false;
                         w.Invalidate();
                     }
@@ -592,7 +670,7 @@ public sealed unsafe class PinWindow : IDisposable
                     w._opacity = 1;
                     w.ApplyOpacity();
                     w._thumbnail = false;
-                    w.SetZoom(1);
+                    w.SetZoom(1, animate: true);
                     return 0;
                 case WM_MOUSEWHEEL:
                     w.OnWheel((short)((wParam >> 16) & 0xFFFF));

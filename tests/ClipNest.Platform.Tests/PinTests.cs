@@ -117,6 +117,23 @@ public class PinWindowTests
 public class OcrLinesTests
 {
     [Fact]
+    public async Task Several_recognitions_at_once_queue_up()
+    {
+        var ocr = new OcrService();
+        if (!ocr.IsAvailable) return;
+        using var surface = new DibSurface(300, 60);
+        using (var p = new Painter(surface.Hdc))
+        {
+            p.FillRect(0, 0, 300, 60, 0xFFFFFFFF);
+            p.Text("Queue test", 10, 10, 28, 0xFF000000, family: Painter.FallbackFamily);
+        }
+        surface.MakeOpaque();
+        var px = surface.ToArray();
+        var all = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => ocr.RecognizeLinesAsync(px, 300, 60))));
+        Assert.All(all, lines => Assert.NotEmpty(lines));
+    }
+
+    [Fact]
     public async Task Recognizes_rendered_text_with_positions()
     {
         var ocr = new OcrService();

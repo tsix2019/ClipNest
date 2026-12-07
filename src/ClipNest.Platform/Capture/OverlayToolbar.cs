@@ -6,6 +6,7 @@ public enum ToolbarCommand
 {
     Tool,
     Redact,
+    Watermark,
     Ask,
     Translate,
     Scroll,
@@ -61,6 +62,7 @@ public sealed class OverlayToolbar
         new(ToolbarCommand.Tool, ShapeKind.Step, "", "Capture_Step", "Ctrl+8"),
         new(ToolbarCommand.Tool, ShapeKind.Mosaic, "", "Capture_Mosaic", "Ctrl+9"),
         new(ToolbarCommand.Tool, ShapeKind.Blur, "", "Capture_Blur", "Ctrl+0"),
+        new(ToolbarCommand.Watermark, null, "", "Capture_Watermark", ""),
         new(ToolbarCommand.Redact, null, "", "Capture_Redact", ""),
         new(ToolbarCommand.Undo, null, "", "Capture_Undo", "Ctrl+Z"),
         new(ToolbarCommand.Redo, null, "", "Capture_Redo", "Ctrl+Y"),
@@ -75,7 +77,7 @@ public sealed class OverlayToolbar
     ];
 
     /// <summary>Indexes after which a separator is drawn.</summary>
-    private static readonly int[] SeparatorsAfter = [10, 12];
+    private static readonly int[] SeparatorsAfter = [11, 13];
 
     private readonly List<(ToolbarItem Item, RectI Rect)> _buttons = [];
     private readonly List<(StyleHit Hit, RectI Rect)> _styleButtons = [];
@@ -161,8 +163,9 @@ public sealed class OverlayToolbar
     public RectI DrawBounds => Bounds.IsEmpty ? default : Bounds.Union(StyleBounds).Inflate(S(4)).Union(new RectI(Bounds.X - S(120), Bounds.Y - S(40), Bounds.Width + S(240), S(40)));
 
     /// <param name="size">The current size of the style bar's tool or selected shape (shown as a number).</param>
-    public void Draw(Painter p, CaptureTheme theme, ShapeKind? activeTool, Func<ToolbarCommand, bool> isEnabled, ToolbarItem? hover,
-        ShapeKind? styleKind, int size, uint color, Func<string, string> text)
+    /// <param name="isChecked">Toggle buttons that are on (watermark).</param>
+    public void Draw(Painter p, CaptureTheme theme, ShapeKind? activeTool, Func<ToolbarCommand, bool> isEnabled, Func<ToolbarCommand, bool> isChecked,
+        ToolbarItem? hover, ShapeKind? styleKind, int size, uint color, Func<string, string> text)
     {
         if (Bounds.IsEmpty) return;
         p.RoundRect(Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height, S(8), theme.Background, theme.Border);
@@ -172,7 +175,7 @@ public sealed class OverlayToolbar
         {
             var (item, r) = _buttons[i];
             var enabled = isEnabled(item.Command);
-            var active = item.Command == ToolbarCommand.Tool && item.Tool == activeTool;
+            var active = item.Command == ToolbarCommand.Tool ? item.Tool == activeTool : isChecked(item.Command);
             if (active) p.RoundRect(r.X + S(2), r.Y + S(2), r.Width - S(4), r.Height - S(4), S(6), theme.Accent);
             else if (enabled && ReferenceEquals(item, hover)) p.RoundRect(r.X + S(2), r.Y + S(2), r.Width - S(4), r.Height - S(4), S(6), theme.HoverFill);
             var fg = !enabled ? theme.Disabled : active ? CaptureTheme.OnAccent : item.Command == ToolbarCommand.Copy ? theme.Accent : theme.Foreground;
@@ -182,6 +185,10 @@ public sealed class OverlayToolbar
                 var d = S(16);
                 p.Ellipse(r.X + (r.Width - d) / 2f, r.Y + (r.Height - d) / 2f, d, d, fg, Math.Max(1, S(1.5)));
                 p.TextCentered("1", box, S(10), fg, bold: true, family: Painter.FallbackFamily);
+            }
+            else if (item.Command == ToolbarCommand.Watermark)
+            {
+                p.TextCentered("©", box, S(17), fg, family: Painter.FallbackFamily);
             }
             else if (item.Tool == ShapeKind.Blur)
             {

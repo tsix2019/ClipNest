@@ -46,8 +46,16 @@ public sealed unsafe class OverlayWindow : IDisposable
     private static readonly Dictionary<nint, OverlayWindow> Windows = [];
     private static bool _registered;
 
+    private const nuint FadeTimer = 1;
+    private const int FadeMs = 110;
+
     private readonly IOverlayInput _input;
     private readonly RectI _bounds;
+    private readonly Tween _alpha = new(0);
+    private nint _previousForeground;
+    private bool _textInput;
+    private PointI _imeCaret;
+    private int _imeLineHeight;
 
     public OverlayWindow(RectI bounds, IOverlayInput input)
     {
@@ -71,7 +79,7 @@ public sealed unsafe class OverlayWindow : IDisposable
             }
             _registered = true;
         }
-        Handle = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, ClassName, "ClipNest Capture", WS_POPUP,
+        Handle = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED, ClassName, "ClipNest Capture", WS_POPUP,
             bounds.X, bounds.Y, bounds.Width, bounds.Height, 0, 0, hInstance, 0);
         if (Handle == 0) throw new InvalidOperationException($"CreateWindowEx failed: {Marshal.GetLastPInvokeError()}");
         Windows[Handle] = this;
@@ -81,6 +89,12 @@ public sealed unsafe class OverlayWindow : IDisposable
 
     public void Show()
     {
+        _previousForeground = GetForegroundWindow();
+        // Fade in: the frozen frame looks like the live screen, so this reads as the screen dimming smoothly.
+        SetLayeredWindowAttributes(Handle, 0, 0, LWA_ALPHA);
+        _alpha.Set(0);
+        _alpha.Animate(255, FadeMs, Environment.TickCount64);
+        SetTimer(Handle, FadeTimer, 10, 0);
         SetWindowPos(Handle, HWND_TOPMOST, _bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, SWP_SHOWWINDOW);
         UpdateWindow(Handle);
         WindowStyler.BringToFront(Handle);
@@ -105,19 +119,51 @@ public sealed unsafe class OverlayWindow : IDisposable
         else ReleaseCapture();
     }
 
-    /// <summary>Puts the IME composition and candidate windows at the text caret (client coordinates).</summary>
+    /// <summary>
+    /// Text is being typed at <paramref name="caret"/> (client coordinates): the keyboard moves to
+    /// <see cref="ImeInputWindow"/> so input methods work, with the IME shown at the caret.
+    /// </summary>
     public void SetImePosition(PointI caret, int lineHeight)
     {
-        var imc = Imm32.ImmGetContext(Handle);
-        if (imc == 0) return;
-        var pt = new POINT { X = caret.X, Y = caret.Y };
-        Imm32.ImmSetCompositionWindow(imc, new Imm32.COMPOSITIONFORM { dwStyle = Imm32.CFS_POINT, ptCurrentPos = pt });
-        var below = new POINT { X = caret.X, Y = caret.Y + lineHeight };
-        Imm32.ImmSetCandidateWindow(imc, new Imm32.CANDIDATEFORM { dwIndex = 0, dwStyle = Imm32.CFS_CANDIDATEPOS, ptCurrentPos = below });
-        Imm32.ImmReleaseContext(Handle, imc);
+        if (Handle == 0) return;
+        _textInput = true;
+        _imeCaret = caret;
+        _imeLineHeight = lineHeight;
+        // Not in the middle of a click or drag: taking the keyboard then would end the overlay's mouse capture.
+        // The button-up handler does it instead.
+        PlaceIme(activate: !MouseButtonDown());
     }
 
-    public static bool IsKeyDown(int vk) => (GetKeyState(vk) & 0x8000) != 0;
+    /// <summary>Text editing ended: the overlay takes the keyboard back.</summary>
+    public void EndTextInput()
+    {
+        if (!_textInput) return;
+        _textInput = false;
+        ImeInputWindow.Shared.Stop();
+        if (Handle != 0 && GetForegroundWindow() == ImeInputWindow.Shared.Handle) TakeFocus();
+    }
+
+    private void PlaceIme(bool activate)
+    {
+        var screen = new PointI(_bounds.X + _imeCaret.X, _bounds.Y + _imeCaret.Y);
+        ImeInputWindow.Shared.Place(Handle, screen, _imeLineHeight, activate);
+    }
+
+    private static bool MouseButtonDown() => (GetAsyncKeyState(0x01) & 0x8000) != 0 || (GetAsyncKeyState(0x02) & 0x8000) != 0;
+
+    /// <summary>
+    /// Takes the keyboard back when clicked: if something else became the foreground window meanwhile, typed text, Esc
+    /// and Enter would go there instead of the overlay.
+    /// </summary>
+    private void TakeFocus()
+    {
+        if (GetForegroundWindow() == Handle) return;
+        WindowStyler.BringToFront(Handle);
+        SetFocus(Handle);
+    }
+
+    // Async state: while text is typed the keys go to ImeInputWindow's thread, so this thread's key state is stale.
+    public static bool IsKeyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
 
     public static bool Ctrl => IsKeyDown(0x11);
 
@@ -143,6 +189,16 @@ public sealed unsafe class OverlayWindow : IDisposable
         var h = Handle;
         Handle = 0;
         Windows.Remove(h);
+        var typing = _textInput && GetForegroundWindow() == ImeInputWindow.Shared.Handle;
+        if (_textInput)
+        {
+            _textInput = false;
+            ImeInputWindow.Shared.Stop();
+        }
+        // Give the keyboard back to the app that had it before the screenshot (otherwise Windows may pick the
+        // taskbar, and typing right after a screenshot goes nowhere). We are foreground, so this is allowed.
+        var previous = _previousForeground;
+        if (previous != 0 && previous != h && IsWindow(previous) && (typing || GetForegroundWindow() == h)) SetForegroundWindow(previous);
         DestroyWindow(h);
     }
 
@@ -166,13 +222,22 @@ public sealed unsafe class OverlayWindow : IDisposable
                 }
                 case WM_ERASEBKGND:
                     return 1;
+                case WM_TIMER when wParam == (nint)FadeTimer:
+                {
+                    var now = Environment.TickCount64;
+                    SetLayeredWindowAttributes(hwnd, 0, (byte)Math.Round(w._alpha.Value(now)), LWA_ALPHA);
+                    if (!w._alpha.IsRunning(now)) KillTimer(hwnd, FadeTimer);
+                    return 0;
+                }
                 case WM_LBUTTONDOWN:
+                    w.TakeFocus();
                     w._input.OnMouseDown(Point(lParam), MouseButton.Left, false);
                     return 0;
                 case WM_LBUTTONDBLCLK:
                     w._input.OnMouseDown(Point(lParam), MouseButton.Left, true);
                     return 0;
                 case WM_RBUTTONDOWN:
+                    w.TakeFocus();
                     w._input.OnMouseDown(Point(lParam), MouseButton.Right, false);
                     return 0;
                 case WM_MBUTTONDOWN:
@@ -183,9 +248,17 @@ public sealed unsafe class OverlayWindow : IDisposable
                     return 0;
                 case WM_LBUTTONUP:
                     w._input.OnMouseUp(Point(lParam), MouseButton.Left);
+                    if (w._textInput && w.Handle != 0) w.PlaceIme(activate: true);
                     return 0;
                 case WM_RBUTTONUP:
                     w._input.OnMouseUp(Point(lParam), MouseButton.Right);
+                    if (w._textInput && w.Handle != 0) w.PlaceIme(activate: true);
+                    return 0;
+                case ImeInputWindow.WM_TEXT_CHAR:
+                    w._input.OnChar((char)wParam);
+                    return 0;
+                case ImeInputWindow.WM_TEXT_KEY:
+                    w._input.OnKeyDown((int)wParam, lParam != 0);
                     return 0;
                 case WM_MOUSEWHEEL:
                 {

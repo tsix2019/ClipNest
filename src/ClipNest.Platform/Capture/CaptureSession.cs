@@ -1172,6 +1172,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
         var original = _textOriginal;
         _textDraft = null;
         _textOriginal = null;
+        Window?.EndTextInput();
         var empty = draft.Text.Trim().Length == 0;
         if (original is not null)
         {

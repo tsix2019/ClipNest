@@ -22,6 +22,10 @@ internal sealed class FileIndexer : IDisposable
     private readonly DispatcherQueueTimer _flush;
     private CancellationTokenSource? _scan;
     private long _scanId;
+    private volatile bool _scanning;
+    private volatile bool _disposed;
+    private int _flushing;
+    private int _restartPending;
 
     public FileIndexer(AppHost host)
     {
@@ -42,37 +46,45 @@ internal sealed class FileIndexer : IDisposable
     public IReadOnlyList<string> Roots => (_host.Settings.FileIndexFolders.Count > 0 ? _host.Settings.FileIndexFolders : DefaultRoots)
         .Where(r => r.Length > 0).Select(r => Path.TrimEndingDirectorySeparator(Path.GetFullPath(r))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
-    public bool IsScanning { get; private set; } // written on the scan thread, read on the UI thread
+    public bool IsScanning => _scanning;
 
     public event Action? StateChanged;
 
     /// <summary>(Re)starts watching and a full scan of <see cref="Roots"/>; drops rows of roots no longer configured.</summary>
     public void Restart()
     {
+        if (_disposed) return;
         StopWatching();
         _scan?.Cancel();
-        if (!_host.Settings.IsLauncherSourceOn("files")) return;
+        var scanId = DateTime.UtcNow.Ticks;
+        Interlocked.Exchange(ref _scanId, scanId); // watcher updates get the id of the scan in progress, so they survive DeleteStaleFiles
+        if (!_host.Settings.IsLauncherSourceOn("files"))
+        {
+            SetScanningNow(false);
+            return;
+        }
 
         var roots = Roots.Where(Directory.Exists).ToList();
         foreach (var root in roots) Watch(root);
         _flush.Start();
 
+        SetScanningNow(true);
         var cts = _scan = new CancellationTokenSource();
         var excludes = _host.Settings.FileIndexExcludes.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var thread = new Thread(() => ScanAll(roots, excludes, cts.Token)) { IsBackground = true, Priority = ThreadPriority.Lowest, Name = "File index" };
+        var thread = new Thread(() => ScanAll(roots, excludes, scanId, cts.Token)) { IsBackground = true, Priority = ThreadPriority.Lowest, Name = "File index" };
         thread.Start();
     }
 
-    private void ScanAll(List<string> roots, HashSet<string> excludes, CancellationToken ct)
+    private void ScanAll(List<string> roots, HashSet<string> excludes, long scanId, CancellationToken ct)
     {
-        SetScanning(true);
         try
         {
             foreach (var old in _host.Repository.FileIndexRoots().Where(r => !roots.Contains(r, StringComparer.OrdinalIgnoreCase)))
+            {
+                ct.ThrowIfCancellationRequested();
                 _host.Repository.DeleteFilesUnderRoot(old);
+            }
 
-            var scanId = DateTime.UtcNow.Ticks;
-            Interlocked.Exchange(ref _scanId, scanId); // watcher updates during the scan get the same id, so they survive DeleteStaleFiles
             var total = 0;
             foreach (var root in roots)
             {
@@ -82,13 +94,20 @@ internal sealed class FileIndexer : IDisposable
                     batch.Add(entry);
                     if (batch.Count == BatchSize)
                     {
+                        ct.ThrowIfCancellationRequested();
                         _host.Repository.UpsertFiles(batch, root, scanId);
                         batch.Clear();
                     }
                     if (++total >= MaxEntries) break;
                 }
+                ct.ThrowIfCancellationRequested();
                 _host.Repository.UpsertFiles(batch, root, scanId);
-                if (total < MaxEntries) _host.Repository.DeleteStaleFiles(root, scanId); // a capped scan keeps older rows
+                // Only the current scan may delete stale rows; a superseded one would remove what its successor wrote. A capped scan keeps older rows.
+                if (total < MaxEntries && Interlocked.Read(ref _scanId) == scanId)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    _host.Repository.DeleteStaleFiles(root, scanId);
+                }
                 if (total >= MaxEntries)
                 {
                     Log.Warn($"File index reached {MaxEntries} entries; remaining folders are skipped");
@@ -106,7 +125,7 @@ internal sealed class FileIndexer : IDisposable
         }
         finally
         {
-            if (!ct.IsCancellationRequested) SetScanning(false); // a superseded scan leaves the flag to its successor
+            if (!ct.IsCancellationRequested && Interlocked.Read(ref _scanId) == scanId) SetScanning(false); // a superseded scan leaves the flag to its successor
         }
     }
 
@@ -115,7 +134,7 @@ internal sealed class FileIndexer : IDisposable
         var options = new EnumerationOptions
         {
             IgnoreInaccessible = true,
-            AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint,
+            AttributesToSkip = FileAttributes.Hidden | FileAttributes.System, // reparse points stay: OneDrive placeholders are indexed without being hydrated
         };
         var pending = new Stack<string>();
         pending.Push(root);
@@ -137,7 +156,7 @@ internal sealed class FileIndexer : IDisposable
                 var isDir = child is DirectoryInfo;
                 if (isDir && excludes.Contains(child.Name)) continue;
                 yield return new FileEntry(child.FullName, child.Name, isDir, new DateTimeOffset(child.LastWriteTimeUtc, TimeSpan.Zero));
-                if (isDir) pending.Push(child.FullName);
+                if (isDir && child.LinkTarget is null) pending.Push(child.FullName); // symlinks and junctions are listed but not followed (loops)
             }
         }
     }
@@ -163,7 +182,12 @@ internal sealed class FileIndexer : IDisposable
             w.Error += (_, e) =>
             {
                 Log.Warn($"File watcher {root}: {e.GetException().Message}; rescanning");
-                _host.UI.TryEnqueue(Restart);
+                if (_disposed || Interlocked.Exchange(ref _restartPending, 1) == 1) return; // several overflowing roots restart once
+                _host.UI.TryEnqueue(() =>
+                {
+                    Interlocked.Exchange(ref _restartPending, 0);
+                    Restart();
+                });
             };
             w.EnableRaisingEvents = true;
             _watchers.Add(w);
@@ -176,11 +200,14 @@ internal sealed class FileIndexer : IDisposable
 
     private void Flush()
     {
-        if (_changed.IsEmpty && _deleted.IsEmpty) return;
-        var deleted = _deleted.Keys.ToList();
-        foreach (var d in deleted) _deleted.TryRemove(d, out _);
-        var changed = _changed.ToList();
-        foreach (var c in changed) _changed.TryRemove(c.Key, out _);
+        if (_disposed || (_changed.IsEmpty && _deleted.IsEmpty)) return;
+        if (Interlocked.CompareExchange(ref _flushing, 1, 0) != 0) return; // the previous flush is still writing; the next tick picks these up
+        var deleted = new List<string>();
+        foreach (var key in _deleted.Keys)
+            if (_deleted.TryRemove(key, out _)) deleted.Add(key);
+        var changed = new List<KeyValuePair<string, string>>();
+        foreach (var key in _changed.Keys)
+            if (_changed.TryRemove(key, out var root)) changed.Add(new(key, root));
         var excludes = _host.Settings.FileIndexExcludes.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var scanId = Interlocked.Read(ref _scanId);
         _ = Task.Run(() =>
@@ -205,13 +232,25 @@ internal sealed class FileIndexer : IDisposable
             {
                 Log.Error("File index update", e);
             }
+            finally
+            {
+                Interlocked.Exchange(ref _flushing, 0);
+            }
         });
     }
 
     private void SetScanning(bool value)
     {
-        IsScanning = value;
+        _scanning = value;
         _host.UI.TryEnqueue(() => StateChanged?.Invoke());
+    }
+
+    /// <summary>For the UI thread.</summary>
+    private void SetScanningNow(bool value)
+    {
+        if (_scanning == value) return;
+        _scanning = value;
+        StateChanged?.Invoke();
     }
 
     private void StopWatching()
@@ -223,6 +262,7 @@ internal sealed class FileIndexer : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         _scan?.Cancel();
         StopWatching();
     }

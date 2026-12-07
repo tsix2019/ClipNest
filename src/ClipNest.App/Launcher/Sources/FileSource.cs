@@ -7,8 +7,10 @@ namespace ClipNest.App.Launcher.Sources;
 /// <summary>Files and folders: Everything when it runs (and is enabled), otherwise ClipNest's own index.</summary>
 internal sealed class FileSource(AppHost host) : ILauncherSource, IDisposable
 {
-    private static readonly TimeSpan EverythingTimeout = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan EverythingTimeout = TimeSpan.FromMilliseconds(80);
+    private static readonly TimeSpan EverythingBackoff = TimeSpan.FromSeconds(3);
     private EverythingClient? _everything;
+    private long _skipEverythingUntil; // Environment.TickCount64
 
     public string Id => "files";
 
@@ -41,11 +43,12 @@ internal sealed class FileSource(AppHost host) : ILauncherSource, IDisposable
         var max = filesMode ? Math.Max(limit, 50) : 20;
 
         List<(string Path, bool IsDir)>? found = null;
-        if (host.Settings.UseEverything)
+        if (host.Settings.UseEverything && Environment.TickCount64 >= _skipEverythingUntil)
         {
             _everything ??= new EverythingClient(host.Messages);
             var results = await _everything.SearchAsync(EverythingClient.BuildSearch(terms, query.Kind, query.Since), max, EverythingTimeout, ct);
             EverythingRunning = results is not null;
+            if (results is null) _skipEverythingUntil = Environment.TickCount64 + (long)EverythingBackoff.TotalMilliseconds; // timed out or not running: use the own index for a while
             found = results?.Select(r => (r.Path, r.IsDirectory)).ToList();
         }
         if (found is null)

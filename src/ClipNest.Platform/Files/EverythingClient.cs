@@ -85,8 +85,13 @@ public sealed class EverythingClient : IDisposable
             text.CopyTo(payload, 28);
 
             // Everything answers with its own WM_COPYDATA to our message window (UI thread), possibly before Send returns.
-            if (!await Task.Run(() => Send(target, payload, timeout), ct)) return null;
-            return await tcs.Task.WaitAsync(timeout, ct);
+            // One budget for send + reply: the reply wait only gets what the send left over.
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            var sent = await Task.Run(() => Send(target, payload, timeout), ct);
+            if (!sent) return tcs.Task.IsCompletedSuccessfully ? tcs.Task.Result : null; // a reply that arrived before the timeout still counts
+            var left = timeout - System.Diagnostics.Stopwatch.GetElapsedTime(started);
+            if (left <= TimeSpan.Zero) return tcs.Task.IsCompletedSuccessfully ? tcs.Task.Result : null;
+            return await tcs.Task.WaitAsync(left, ct);
         }
         catch (TimeoutException)
         {

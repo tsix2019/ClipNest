@@ -27,7 +27,7 @@ internal sealed partial class WebSearchSource(AppHost host) : ILauncherSource
         {
             list.Add(new LauncherItem
             {
-                Key = "url:" + url, Kind = LauncherItemKind.Web, Title = Loc.Format("Launcher_OpenUrl", url), Glyph = "", Score = 300, Payload = url,
+                Key = "url:" + url, Kind = LauncherItemKind.Web, Title = Loc.Format("Launcher_OpenUrl", url), Glyph = "\uE774", Score = 300, Payload = url,
             });
         }
         var fallback = host.Settings.WebSearches.FirstOrDefault(e => e.Keyword.Equals(host.Settings.DefaultWebSearch, StringComparison.OrdinalIgnoreCase))
@@ -42,7 +42,7 @@ internal sealed partial class WebSearchSource(AppHost host) : ILauncherSource
         Kind = LauncherItemKind.Web,
         Title = Loc.Format("Launcher_WebSearch", engine.Name, text),
         Subtitle = engine.Keyword + " …",
-        Glyph = "",
+        Glyph = "\uE721",
         Score = score,
         Payload = engine.BuildUrl(text),
     };
@@ -66,7 +66,7 @@ internal sealed partial class WebSearchSource(AppHost host) : ILauncherSource
         var url = (string)item.Payload!;
         return
         [
-            LauncherActions.Simple("Launcher_Open", "", "Enter", () => ShellLauncher.Open(url)),
+            LauncherActions.Simple("Launcher_Open", "\uE774", "Enter", () => ShellLauncher.Open(url)),
             LauncherActions.CopyText(host, "Launcher_CopyUrl", url, "Ctrl+Shift+C"),
         ];
     }

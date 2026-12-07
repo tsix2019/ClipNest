@@ -30,7 +30,7 @@ internal sealed class ClipSource(AppHost host) : ILauncherSource
                 Title = TitleOf(clip),
                 Subtitle = $"{Loc.KindName(clip.Kind)} · {Loc.RelativeTime(clip.CreatedAt, now)}{app}",
                 IconPath = clip.Kind == ClipKind.Image ? host.ThumbnailPath(clip) : host.AppView(clip.SourceAppPath).IconFile,
-                Glyph = "",
+                Glyph = "\uE721",
                 Score = (clipboardMode ? 100 : 5) - i,
                 Payload = clip,
             });
@@ -53,10 +53,10 @@ internal sealed class ClipSource(AppHost host) : ILauncherSource
         var clip = (ClipItem)item.Payload!;
         return
         [
-            new LauncherAction(Loc.Get("Launcher_Paste"), "", "Enter", () => host.PasteAsync([clip], plainText: false)),
-            new LauncherAction(Loc.Get("Launcher_PastePlain"), "", "Ctrl+Shift+Enter", () => host.PasteAsync([clip], plainText: true)),
-            new LauncherAction(Loc.Get("Launcher_Copy"), "", "Ctrl+C", () => host.PasteAsync([clip], plainText: false, pasteIntoApp: false)),
-            LauncherActions.Simple("Launcher_PinToScreen", "", "Ctrl+T", () => host.Pins.PinItem(clip)),
+            new LauncherAction(Loc.Get("Launcher_Paste"), "\uE77F", "Enter", () => host.PasteAsync([clip], plainText: false)),
+            new LauncherAction(Loc.Get("Launcher_PastePlain"), "\uE8E9", "Ctrl+Shift+Enter", () => host.PasteAsync([clip], plainText: true)),
+            new LauncherAction(Loc.Get("Launcher_Copy"), "\uE8C8", "Ctrl+C", () => host.PasteAsync([clip], plainText: false, pasteIntoApp: false)),
+            LauncherActions.Simple("Launcher_PinToScreen", "\uE718", "Ctrl+T", () => host.Pins.PinItem(clip)),
         ];
     }
 }

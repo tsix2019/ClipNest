@@ -18,22 +18,22 @@ internal sealed class CommandSource : ILauncherSource
     {
         _commands =
         [
-            new("panel", "Cmd_Panel", "", "clipboard history panel", host.ShowPanel),
-            new("capture", "Cmd_Capture", "", "screenshot capture snip", () => host.StartCapture(TimeSpan.FromMilliseconds(200))),
-            new("pin", "Cmd_Pin", "", "pin clipboard screen", host.Pins.PinClipboard),
-            new("stack", "Cmd_Stack", "", "paste stack", host.Stack.Toggle),
-            new("pause", "Cmd_Pause", "", "pause resume recording", () =>
+            new("panel", "Cmd_Panel", "\uE77F", "clipboard history panel", host.ShowPanel),
+            new("capture", "Cmd_Capture", "\uE722", "screenshot capture snip", () => host.StartCapture(TimeSpan.FromMilliseconds(200))),
+            new("pin", "Cmd_Pin", "\uE718", "pin clipboard screen", host.Pins.PinClipboard),
+            new("stack", "Cmd_Stack", "\uE8FD", "paste stack", host.Stack.Toggle),
+            new("pause", "Cmd_Pause", "\uE769", "pause resume recording", () =>
             {
                 if (host.IsPaused) host.Resume();
                 else host.Pause(null);
             }),
-            new("settings", "Cmd_Settings", "", "settings options preferences", host.OpenSettings),
-            new("lock", "Cmd_Lock", "", "lock computer", SystemCommands.Lock),
-            new("sleep", "Cmd_Sleep", "", "sleep suspend", SystemCommands.Sleep),
-            new("signout", "Cmd_SignOut", "", "sign out log off logout", SystemCommands.SignOut, Confirm: true),
-            new("restart", "Cmd_Restart", "", "restart reboot", SystemCommands.Restart, Confirm: true),
-            new("shutdown", "Cmd_ShutDown", "", "shut down shutdown power off", SystemCommands.ShutDown, Confirm: true),
-            new("recycle", "Cmd_EmptyRecycleBin", "", "empty recycle bin trash", () => SystemCommands.EmptyRecycleBin(0)),
+            new("settings", "Cmd_Settings", "\uE713", "settings options preferences", host.OpenSettings),
+            new("lock", "Cmd_Lock", "\uE72E", "lock computer", SystemCommands.Lock),
+            new("sleep", "Cmd_Sleep", "\uE708", "sleep suspend", SystemCommands.Sleep),
+            new("signout", "Cmd_SignOut", "\uE748", "sign out log off logout", SystemCommands.SignOut, Confirm: true),
+            new("restart", "Cmd_Restart", "\uE777", "restart reboot", SystemCommands.Restart, Confirm: true),
+            new("shutdown", "Cmd_ShutDown", "\uE7E8", "shut down shutdown power off", SystemCommands.ShutDown, Confirm: true),
+            new("recycle", "Cmd_EmptyRecycleBin", "\uE74D", "empty recycle bin trash", () => SystemCommands.EmptyRecycleBin(0)),
         ];
     }
 

@@ -39,26 +39,26 @@ internal static class LauncherActions
         }) { Confirm = confirm };
 
     public static LauncherAction CopyText(AppHost host, string titleKey, string text, string shortcut) =>
-        new(Loc.Get(titleKey), "", shortcut, () => Task.Run(() => host.Writer.Write(new ClipboardPayload { Text = text }, plainText: true)));
+        new(Loc.Get(titleKey), "\uE8C8", shortcut, () => Task.Run(() => host.Writer.Write(new ClipboardPayload { Text = text }, plainText: true)));
 
     public static IReadOnlyList<LauncherAction> ForPath(AppHost host, string path, bool isDirectory)
     {
         var list = new List<LauncherAction>();
         if (host.Launcher.DialogTarget != 0) list.Add(ForDialog(host, path, isDirectory)); // Task 18
-        list.Add(Simple("Launcher_Open", "", "Enter", () => ShellLauncher.Open(path)));
+        list.Add(Simple("Launcher_Open", "\uE8E5", "Enter", () => ShellLauncher.Open(path)));
         if (!isDirectory && Runnable.Contains(Path.GetExtension(path)))
-            list.Add(Simple("Launcher_RunAsAdmin", "", "Ctrl+Shift+Enter", () => ShellLauncher.Open(path, asAdmin: true)));
-        list.Add(Simple("Launcher_Reveal", "", "Ctrl+Enter", () => ShellLauncher.Reveal(path)));
-        list.Add(new LauncherAction(Loc.Get("Launcher_CopyFile"), "", "Ctrl+C",
+            list.Add(Simple("Launcher_RunAsAdmin", "\uE7EF", "Ctrl+Shift+Enter", () => ShellLauncher.Open(path, asAdmin: true)));
+        list.Add(Simple("Launcher_Reveal", "\uE838", "Ctrl+Enter", () => ShellLauncher.Reveal(path)));
+        list.Add(new LauncherAction(Loc.Get("Launcher_CopyFile"), "\uE8C8", "Ctrl+C",
             () => Task.Run(() => host.Writer.Write(new ClipboardPayload { Files = [path] }, plainText: false))));
         list.Add(CopyText(host, "Launcher_CopyPath", path, "Ctrl+Shift+C"));
-        list.Add(Simple("Launcher_TerminalHere", "", "Ctrl+T", () => ShellLauncher.TerminalHere(isDirectory ? path : Path.GetDirectoryName(path)!)));
-        if (!isDirectory) list.Add(Simple("Launcher_OpenWith", "", "", () => ShellLauncher.OpenWith(path)));
-        list.Add(Simple("Launcher_Properties", "", "", () => ShellLauncher.Properties(path)));
+        list.Add(Simple("Launcher_TerminalHere", "\uE756", "Ctrl+T", () => ShellLauncher.TerminalHere(isDirectory ? path : Path.GetDirectoryName(path)!)));
+        if (!isDirectory) list.Add(Simple("Launcher_OpenWith", "\uE7AC", "", () => ShellLauncher.OpenWith(path)));
+        list.Add(Simple("Launcher_Properties", "\uE946", "", () => ShellLauncher.Properties(path)));
         return list;
     }
 
     /// <summary>Replaced in Task 18; until then it just opens the item.</summary>
     private static LauncherAction ForDialog(AppHost host, string path, bool isDirectory) =>
-        Simple("Launcher_Open", "", "Enter", () => ShellLauncher.Open(path));
+        Simple("Launcher_Open", "\uE8E5", "Enter", () => ShellLauncher.Open(path));
 }

@@ -19,7 +19,7 @@ internal sealed class CalculatorSource(AppHost host) : ILauncherSource
             new LauncherItem
             {
                 Key = "calc", Kind = LauncherItemKind.Calculator, Title = "= " + result, Subtitle = Loc.Get("Launcher_CalcHint"),
-                Glyph = "", Score = 500, Payload = result,
+                Glyph = "\uE8EF", Score = 500, Payload = result,
             },
         ]);
     }
@@ -30,7 +30,7 @@ internal sealed class CalculatorSource(AppHost host) : ILauncherSource
         return
         [
             LauncherActions.CopyText(host, "Launcher_CopyResult", result, "Enter"),
-            new LauncherAction(Loc.Get("Launcher_PasteResult"), "", "Ctrl+Enter", () => host.PasteTextAsync(result)),
+            new LauncherAction(Loc.Get("Launcher_PasteResult"), "\uE77F", "Ctrl+Enter", () => host.PasteTextAsync(result)),
         ];
     }
 }

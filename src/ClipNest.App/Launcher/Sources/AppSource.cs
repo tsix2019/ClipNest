@@ -75,7 +75,7 @@ internal sealed class AppSource(AppHost host) : ILauncherSource
         Title = app.Name,
         Subtitle = Loc.Get(app.AppUserModelId is null ? "Launcher_App" : "Launcher_StoreApp"),
         IconPath = app.LogoPath,
-        Glyph = "",
+        Glyph = "\uE721",
         Score = score,
         Highlights = match?.Positions ?? [],
         Path = app.Path,
@@ -86,13 +86,13 @@ internal sealed class AppSource(AppHost host) : ILauncherSource
     {
         var app = (AppEntry)item.Payload!;
         if (app.AppUserModelId is { } aumid)
-            return [LauncherActions.Simple("Launcher_Open", "", "Enter", () => ShellLauncher.OpenPackagedApp(aumid))];
+            return [LauncherActions.Simple("Launcher_Open", "\uE8E5", "Enter", () => ShellLauncher.OpenPackagedApp(aumid))];
         var path = app.Path!;
         return
         [
-            LauncherActions.Simple("Launcher_Open", "", "Enter", () => ShellLauncher.Open(path)),
-            LauncherActions.Simple("Launcher_RunAsAdmin", "", "Ctrl+Shift+Enter", () => ShellLauncher.Open(path, asAdmin: true)),
-            LauncherActions.Simple("Launcher_Reveal", "", "Ctrl+Enter", () => ShellLauncher.Reveal(path)),
+            LauncherActions.Simple("Launcher_Open", "\uE8E5", "Enter", () => ShellLauncher.Open(path)),
+            LauncherActions.Simple("Launcher_RunAsAdmin", "\uE7EF", "Ctrl+Shift+Enter", () => ShellLauncher.Open(path, asAdmin: true)),
+            LauncherActions.Simple("Launcher_Reveal", "\uE838", "Ctrl+Enter", () => ShellLauncher.Reveal(path)),
             LauncherActions.CopyText(host, "Launcher_CopyPath", path, "Ctrl+Shift+C"),
         ];
     }

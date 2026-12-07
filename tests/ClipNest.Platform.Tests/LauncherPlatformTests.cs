@@ -71,4 +71,61 @@ public class LauncherPlatformTests
         PasteInjector.TapKey(0xFF);
         Assert.True(WaitUntil(() => a.EventsSeen > 0 && b.EventsSeen > 0, 2000));
     }
+
+    [Fact]
+    public async Task Sta_thread_runs_work_in_an_sta()
+    {
+        using var sta = new Shell.StaThread("test");
+        Assert.Equal(ApartmentState.STA, await sta.RunAsync(() => Thread.CurrentThread.GetApartmentState()));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => sta.RunAsync<int>(() => throw new InvalidOperationException()));
+    }
+
+    [Fact]
+    public async Task Explorer_list_never_throws()
+    {
+        using var sta = new Shell.StaThread("test");
+        var list = await sta.RunAsync(Shell.ExplorerWindows.List);
+        Assert.All(list, f => Assert.True(Path.IsPathRooted(f.Path)));
+    }
+
+    [Fact]
+    public async Task Opened_explorer_folder_is_listed()
+    {
+        var dir = Directory.CreateTempSubdirectory("clipnest-explorer-").FullName;
+        using var sta = new Shell.StaThread("test");
+        // Windows that were open before: never close those (the folder may open as a tab of one of them).
+        var before = (await sta.RunAsync(Shell.ExplorerWindows.List)).Select(f => f.Window).ToHashSet();
+        using var explorer = System.Diagnostics.Process.Start("explorer.exe", $"\"{dir}\"");
+        Shell.ExplorerFolder? found = null;
+        try
+        {
+            WaitUntil(() => (found = sta.RunAsync(Shell.ExplorerWindows.List).Result.FirstOrDefault(f =>
+                string.Equals(f.Path.TrimEnd('\\'), dir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))) is not null, 8000);
+            if (found is null) Assert.Skip("No Explorer shell on this machine (CI runner without a desktop session).");
+            Assert.True(found.ActiveTab);
+        }
+        finally
+        {
+            if (found is not null && !before.Contains(found.Window))
+            {
+                User32.PostMessageW(found.Window, User32.WM_CLOSE, 0, 0);
+                await Task.Delay(200, TestContext.Current.CancellationToken);
+            }
+            try { Directory.Delete(dir); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void Directory_opus_info_is_parsed_active_tab_first()
+    {
+        const string xml = """
+            <?xml version="1.0"?>
+            <results command="paths" result="ok">
+              <path lister="0x1" side="1" tab="0x2">C:\Other</path>
+              <path active_lister="1" active_tab="1" lister="0x3" side="1" tab="0x4">C:\A &amp; B</path>
+              <path active_tab="1" lister="0x1" side="1" tab="0x5">D:\Second</path>
+            </results>
+            """;
+        Assert.Equal([@"C:\A & B", @"D:\Second", @"C:\Other"], Shell.DirectoryOpus.Parse(xml));
+    }
 }

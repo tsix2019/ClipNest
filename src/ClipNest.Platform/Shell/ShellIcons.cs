@@ -11,7 +11,6 @@ namespace ClipNest.Platform.Shell;
 /// </summary>
 public sealed unsafe class ShellIcons(string cacheDir, ImageProcessor images)
 {
-    private const int Size = 32;
     private readonly ConcurrentDictionary<string, string?> _cache = new(StringComparer.OrdinalIgnoreCase);
 
     public string? IconFor(string path, bool isDirectory)
@@ -42,9 +41,9 @@ public sealed unsafe class ShellIcons(string cacheDir, ImageProcessor images)
         if (ShellNative.SHGetFileInfoW(path, attributes, &info, (uint)sizeof(ShellNative.SHFILEINFOW), flags) == 0 || info.hIcon == 0) return null;
         try
         {
-            var bgra = AppInfoProvider.IconPixels(info.hIcon, Size);
+            var bgra = AppInfoProvider.IconPixels(info.hIcon, out var size);
             if (bgra is null) return null;
-            File.WriteAllBytes(file, images.EncodePng(bgra, Size, Size));
+            File.WriteAllBytes(file, images.EncodePng(bgra, size, size));
             return file;
         }
         catch (Exception e)

@@ -363,4 +363,24 @@ public class LauncherPlatformTests
         Assert.True(File.Exists(txt));
         Assert.Equal(txt, await sta.RunAsync(() => icons.IconFor(@"D:\other\b.TXT", isDirectory: false))); // one icon per extension
     }
+
+    [Fact]
+    public unsafe void Icon_pixels_match_the_icons_real_size()
+    {
+        var info = default(ShellNative.SHFILEINFOW);
+        var ok = ShellNative.SHGetFileInfoW(@"C:\x.txt", ShellNative.FILE_ATTRIBUTE_NORMAL, &info, (uint)sizeof(ShellNative.SHFILEINFOW),
+            ShellNative.SHGFI_ICON | ShellNative.SHGFI_LARGEICON | ShellNative.SHGFI_USEFILEATTRIBUTES);
+        Assert.NotEqual(0, ok);
+        try
+        {
+            var pixels = AppInfoProvider.IconPixels(info.hIcon, out var size);
+            Assert.NotNull(pixels);
+            Assert.True(size >= 16);
+            Assert.Equal(size * size * 4, pixels.Length);
+        }
+        finally
+        {
+            User32.DestroyIcon(info.hIcon);
+        }
+    }
 }

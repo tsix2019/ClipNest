@@ -20,12 +20,15 @@ public readonly record struct HotkeyGesture(HotkeyModifiers Modifiers, int Key)
     {
         ["Space"] = 0x20, ["Enter"] = 0x0D, ["Tab"] = 0x09, ["Esc"] = 0x1B, ["Insert"] = 0x2D, ["Delete"] = 0x2E,
         ["Home"] = 0x24, ["End"] = 0x23, ["PageUp"] = 0x21, ["PageDown"] = 0x22,
-        ["Left"] = 0x25, ["Up"] = 0x26, ["Right"] = 0x27, ["Down"] = 0x28,
+        ["Left"] = 0x25, ["Up"] = 0x26, ["Right"] = 0x27, ["Down"] = 0x28, ["PrintScreen"] = 0x2C,
         ["`"] = 0xC0, ["-"] = 0xBD, ["="] = 0xBB, ["["] = 0xDB, ["]"] = 0xDD, ["\\"] = 0xDC,
         [";"] = 0xBA, ["'"] = 0xDE, [","] = 0xBC, ["."] = 0xBE, ["/"] = 0xBF,
     };
 
-    public bool IsValid => Modifiers != HotkeyModifiers.None && Key != 0;
+    public bool IsValid => Key != 0 && (Modifiers != HotkeyModifiers.None || IsStandaloneKey(Key));
+
+    /// <summary>Keys that make a hotkey on their own (screenshot tools use F1 / PrintScreen): F1–F24, PrintScreen.</summary>
+    public static bool IsStandaloneKey(int vk) => vk is >= 0x70 and <= 0x87 or 0x2C;
 
     /// <summary>
     /// Safe to register system-wide: needs Ctrl, Alt or Win (Shift alone would swallow typing, e.g. Shift+A),
@@ -35,7 +38,9 @@ public readonly record struct HotkeyGesture(HotkeyModifiers Modifiers, int Key)
     {
         get
         {
-            if (!IsValid || (Modifiers & (HotkeyModifiers.Ctrl | HotkeyModifiers.Alt | HotkeyModifiers.Win)) == 0) return false;
+            if (!IsValid) return false;
+            if (Modifiers == HotkeyModifiers.None) return true; // a standalone key (see IsValid)
+            if ((Modifiers & (HotkeyModifiers.Ctrl | HotkeyModifiers.Alt | HotkeyModifiers.Win)) == 0) return false;
             var altOnly = (Modifiers & ~HotkeyModifiers.Shift) == HotkeyModifiers.Alt;
             return !(altOnly && Key is 0x73 or 0x09 or 0x1B or 0x20); // Alt+F4, Alt+Tab, Alt+Esc, Alt+Space
         }
@@ -62,7 +67,7 @@ public readonly record struct HotkeyGesture(HotkeyModifiers Modifiers, int Key)
             if (key == 0) return false;
         }
 
-        if (mods == HotkeyModifiers.None || key == 0) return false;
+        if (key == 0 || (mods == HotkeyModifiers.None && !IsStandaloneKey(key))) return false;
         gesture = new HotkeyGesture(mods, key);
         return true;
     }

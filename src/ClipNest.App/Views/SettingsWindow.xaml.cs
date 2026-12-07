@@ -105,6 +105,8 @@ public sealed partial class SettingsWindow : Window
         StackHotkeyBox.Gesture = stack;
         HotkeyError.IsOpen = false;
         WinVToggle.IsOn = s.UseWinV;
+        AdminToggle.IsOn = s.RunAsAdmin && AppHost.CanRunAsAdmin;
+        AdminToggle.IsEnabled = AppHost.CanRunAsAdmin;
         KeysHelp.Text = Loc.Get("Settings_KeysHelp");
 
         ConfidentialToggle.IsOn = s.IgnoreConfidential;
@@ -329,6 +331,16 @@ public sealed partial class SettingsWindow : Window
         _host.Settings.UseWinV = WinVToggle.IsOn;
         Save();
         _host.ApplyWinV();
+    }
+
+    private void AdminToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        if (_host.SetRunAsAdmin(AdminToggle.IsOn)) return;
+        // The UAC prompt was declined: the setting stayed off.
+        _loading = true;
+        AdminToggle.IsOn = false;
+        _loading = false;
     }
 
     private void ResetShortcuts_Click(object sender, RoutedEventArgs e)

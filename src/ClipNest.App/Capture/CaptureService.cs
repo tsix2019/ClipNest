@@ -117,8 +117,8 @@ internal sealed class CaptureService(AppHost host) : ICaptureOutput
     }
 
     /// <summary>Opens a session on a given frame without a window (smoke test).</summary>
-    internal CaptureSession OpenForTests(Frame frame) =>
-        Open(frame, null, [new MonitorInfo(frame.Bounds, frame.Bounds, 96)], show: false);
+    internal CaptureSession OpenForTests(Frame frame, int dpi = 96) =>
+        Open(frame, null, [new MonitorInfo(frame.Bounds, frame.Bounds, dpi)], show: false);
 
     private CaptureSession Open(Frame frame, WindowDetector? windows, IReadOnlyList<MonitorInfo> monitors, bool show)
     {

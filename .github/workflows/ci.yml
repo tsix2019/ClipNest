@@ -94,6 +94,36 @@ jobs:
           path: smoke-snapshots
           if-no-files-found: ignore
 
+      # Code signing (free for open source, SignPath Foundation). Only for release tags, and only once the
+      # repository variable SIGNPATH_ORGANIZATION_ID and secret SIGNPATH_API_TOKEN exist (see docs/code-signing.md).
+      # Every signing request waits for a manual approval in SignPath.
+      - name: Upload unsigned ClipNest.exe for signing
+        id: unsigned-app
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-app-${{ matrix.rid }}
+          path: publish/${{ matrix.rid }}/ClipNest.exe
+
+      - name: Sign ClipNest.exe (SignPath)
+        if: steps.unsigned-app.outcome == 'success'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ClipNest
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: app
+          github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-app
+
+      - name: Use the signed ClipNest.exe
+        if: steps.unsigned-app.outcome == 'success'
+        shell: pwsh
+        run: Copy-Item signed-app/ClipNest.exe publish/${{ matrix.rid }}/ClipNest.exe -Force
+
       - name: Package
         shell: pwsh
         run: |
@@ -122,6 +152,35 @@ jobs:
 
           Get-ChildItem dist -Include *.exe, *.msi -Recurse | ForEach-Object { "{0}: {1:N1} MB" -f $_.Name, ($_.Length / 1MB) } | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
+      - name: Upload unsigned installers for signing
+        id: unsigned-installers
+        if: steps.unsigned-app.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-installers-${{ matrix.rid }}
+          path: |
+            dist/*.exe
+            dist/*.msi
+
+      - name: Sign installers (SignPath)
+        if: steps.unsigned-installers.outcome == 'success'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ClipNest
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installers
+          github-artifact-id: ${{ steps.unsigned-installers.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-installers
+
+      - name: Use the signed installers
+        if: steps.unsigned-installers.outcome == 'success'
+        shell: pwsh
+        run: Copy-Item signed-installers/* dist/ -Force
+
       - uses: actions/upload-artifact@v7
         with:
           name: ClipNest-${{ matrix.rid }}
@@ -141,6 +200,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             # Tags like v0.1.0-beta are pre-releases; plain versions are stable releases.
             $pre = if ($tag.Contains('-')) { '--prerelease' } else { '--latest' }
-            gh release create $tag --title "ClipNest $tag" --generate-notes $pre
+            gh release create $tag --title "ClipNest $tag" --generate-notes $pre --notes "[Code signing policy](https://tsix2019.github.io/ClipNest/code-signing.html): Free code signing provided by SignPath.io, certificate by SignPath Foundation."
           }
           gh release upload $tag ClipNest-${{ matrix.rid }}.zip (Get-ChildItem dist/*.exe).FullName (Get-ChildItem dist/*.msi).FullName --clobber

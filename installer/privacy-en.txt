@@ -1,0 +1,13 @@
+﻿ClipNest privacy notice
+
+ClipNest is a free, open-source clipboard tool for Windows. Before installing, here is how it handles your information:
+
+- Clipboard history, screenshots and settings are stored only on your PC (%LocalAppData%\ClipNest) and never sent to the developer. ClipNest has no account, analytics, telemetry or ads.
+- Shortcut detection listens to key presses, but keys are never logged, stored or sent.
+- ClipNest goes online only to:
+  1. Fetch link titles: when you copy a web address, it visits that address to read the page title. You can turn this off on the next page, or later in Settings > General.
+  2. Use AI: only after you set up a service yourself and use an AI feature, the screenshot or text is sent to the service you chose. Off by default; ClipNest asks before the first time.
+  3. Check for updates: GitHub is contacted only when you click "Check for updates".
+
+Full privacy policy: https://tsix2019.github.io/ClipNest/privacy.html
+To uninstall: Windows Settings > Apps > ClipNest.

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "installers": signs the Inno Setup .exe and the WiX .msi
+     (the GitHub artifact is a zip with both at its root; ClipNest.exe inside them is already signed).
+     Paste into SignPath → Project ClipNest → Artifact configurations → slug "installers". -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file-set product-name="ClipNest">
+      <include path="ClipNest-Setup-win-*.exe" />
+      <for-each>
+        <authenticode-sign />
+      </for-each>
+    </pe-file-set>
+    <msi-file path="ClipNest-win-*.msi">
+      <authenticode-sign />
+    </msi-file>
+  </zip-file>
+</artifact-configuration>

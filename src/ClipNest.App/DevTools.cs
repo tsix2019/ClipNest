@@ -265,10 +265,137 @@ internal static class DevTools
             ShowBackdrop(wallpaper);
             FillPasteStackWhenOpened(host);
             host.Panel.SuppressAutoHide = true; // focus moves to the screenshot tool between steps
+            if (Environment.GetEnvironmentVariable("CLIPNEST_DEMO_SHOTS") is { Length: > 0 } shots)
+            {
+                await RenderReadmeShotsAsync(host, shots);
+                host.Quit();
+            }
         }
         catch (Exception e)
         {
             Platform.Log.Error("Demo", e);
+        }
+    }
+
+    // ---------- README shots of the capture overlay and the launcher (CLIPNEST_DEMO=1 + CLIPNEST_DEMO_SHOTS=<dir>) ----------
+
+    /// <summary>
+    /// Renders <c>capture.png</c> (an annotated selection on a generated "spreadsheet window", light toolbar, 1.5× scale)
+    /// and <c>launcher.png</c> (a query with apps, commands, files and clipboard results; transparent where the acrylic is),
+    /// then writes <c>done.txt</c>. Files come from the demo folders only (Everything off), never the user's disk.
+    /// </summary>
+    private static async Task RenderReadmeShotsAsync(AppHost host, string outDir)
+    {
+        Directory.CreateDirectory(outDir);
+        var log = new System.Text.StringBuilder();
+        try
+        {
+            ThemeManager.SetMode(ThemeManager.Light);
+            await Task.Delay(500);
+            RenderCaptureShot(host, Path.Combine(outDir, "capture.png"));
+            log.AppendLine("capture ok");
+
+            // Launcher: demo files only (own index over the demo folders), a few matching clips.
+            var root = host.DataDirectory;
+            var documents = Path.Combine(root, "Documents");
+            var pictures = Path.Combine(root, "Pictures");
+            var shots = Path.Combine(pictures, "截图");
+            Directory.CreateDirectory(shots);
+            foreach (var (dir, name) in new[] { (documents, "截图规范.md"), (shots, "截图 2026-12-01 101524.png"), (shots, "截图 2026-11-28 163012.png") })
+            {
+                var file = Path.Combine(dir, name);
+                if (!File.Exists(file)) File.WriteAllBytes(file, name.EndsWith(".png") ? host.Images.EncodePng(Paint(320, 200, Mint), 320, 200) : []);
+            }
+            var notepad = @"C:\Windows\notepad.exe";
+            var now = DateTimeOffset.Now;
+            host.Ingestor.Ingest(new ClipboardSnapshot { Text = "截图后按 Ctrl+T 钉在屏幕上，对照着填表很方便。", SourceAppPath = notepad }, now - TimeSpan.FromMinutes(26));
+            host.Ingestor.Ingest(new ClipboardSnapshot { Text = "截图标注规范：箭头用红色，步骤编号从 1 开始，敏感信息一律打码。", SourceAppPath = notepad }, now - TimeSpan.FromHours(3));
+            host.Settings.UseEverything = false;
+            host.Settings.FileIndexFolders = [documents, pictures];
+            host.FileIndex.Restart();
+            for (var i = 0; i < 50 && host.FileIndex.IsScanning; i++) await Task.Delay(200);
+            await Task.Delay(1500); // app scan
+
+            host.LauncherWindow.SuppressAutoHide = true;
+            host.LauncherWindow.ShowLauncher();
+            await Task.Delay(800);
+            host.LauncherWindow.SetQueryForTests("截图");
+            await Task.Delay(2500); // sources and icons
+            await SaveAsync((UIElement)host.LauncherWindow.Content, Path.Combine(outDir, "launcher.png"));
+            host.LauncherWindow.HideNow();
+            log.AppendLine("launcher ok");
+        }
+        catch (Exception e)
+        {
+            log.AppendLine("error\n" + e);
+        }
+        File.WriteAllText(Path.Combine(outDir, "done.txt"), log.ToString());
+    }
+
+    private static void RenderCaptureShot(AppHost host, string path)
+    {
+        const double s = 1.5; // 2400×1500 at 150 %, scaled to 1600 wide afterwards
+        int P(double dip) => (int)Math.Round(dip * s);
+        int fw = P(1600), fh = P(1000);
+        using var surface = new Platform.Capture.DibSurface(fw, fh);
+        surface.CopyFrom(Paint(fw, fh, Aurora), fw, new Core.Capture.RectI(0, 0, fw, fh), default);
+        using (var p = new Platform.Capture.Painter(surface.Hdc))
+        {
+            // A spreadsheet-style window: title bar, heading, chart, three KPI cards, a contact row (to be pixelated).
+            float wx = P(200), wy = P(70), ww = P(1200), wh = P(800);
+            p.RoundRect(wx, wy, ww, wh, P(10), 0xFFFFFFFF, 0xFFD9DCE3);
+            p.FillRect(wx + 1, wy + P(40), ww - 2, 1, 0xFFE5E7EB);
+            p.FillEllipse(wx + P(16), wy + P(14), P(12), P(12), 0xFF22C55E);
+            p.Text("Q4 销售看板.xlsx", wx + P(38), wy + P(11), P(13), 0xFF374151);
+            p.Text("2026 第四季度 · 各渠道销售额", wx + P(40), wy + P(66), P(22), 0xFF111827, bold: true);
+            p.Text("单位：万元　数据更新于 12 月 1 日", wx + P(40), wy + P(102), P(13), 0xFF6B7280);
+            string[] months = ["7 月", "8 月", "9 月", "10 月", "11 月", "12 月"];
+            for (var i = 0; i < months.Length; i++)
+                p.TextCentered(months[i], new Platform.Capture.RectF(wx + P(40 + 760 * 0.08 + 760 * 0.87 / 6 * i), wy + P(140 + 475 * 0.885), P(760 * 0.87 / 6), P(20)), P(12), 0xFF6B7280);
+            (string Label, string Value, uint Color)[] kpis = [("总销售额", "¥ 1,284 万", 0xFF111827), ("环比增长", "+18.6%", 0xFF16A34A), ("新增客户", "3,420", 0xFF111827)];
+            for (var i = 0; i < kpis.Length; i++)
+            {
+                float kx = wx + P(840), ky = wy + P(140 + i * 130);
+                p.RoundRect(kx, ky, P(320), P(110), P(8), 0xFFF9FAFB, 0xFFE5E7EB);
+                p.Text(kpis[i].Label, kx + P(20), ky + P(18), P(14), 0xFF6B7280);
+                p.Text(kpis[i].Value, kx + P(20), ky + P(46), P(30), kpis[i].Color, bold: true);
+            }
+            p.Text("大客户联系人：王小明　138 0000 0000　demo@example.com", wx + P(70), wy + P(660), P(15), 0xFF374151);
+            p.Text("备注：12 月数据含双十二活动，已剔除退款订单。", wx + P(70), wy + P(700), P(15), 0xFF374151);
+        }
+        surface.Flush();
+        var chartW = P(760);
+        var chartH = P(475);
+        surface.CopyFrom(Paint(chartW, chartH, Chart), chartW, new Core.Capture.RectI(0, 0, chartW, chartH), new Core.Capture.PointI(P(240), P(210)));
+        var px = surface.ToArray();
+        for (var i = 3; i < px.Length; i += 4) px[i] = 255;
+
+        var session = host.Capture.OpenForTests(new Platform.Capture.Frame(px, new Core.Capture.RectI(0, 0, fw, fh)), 144);
+        try
+        {
+            session.Select(new Core.Capture.RectI(P(220), P(122), P(1160), P(700)));
+            void Drag(Core.Capture.ShapeKind tool, double x1, double y1, double x2, double y2)
+            {
+                session.Tool = tool;
+                session.OnMouseDown(new Core.Capture.PointI(P(x1), P(y1)), Platform.Capture.MouseButton.Left, false);
+                session.OnMouseMove(new Core.Capture.PointI(P((x1 + x2) / 2), P((y1 + y2) / 2)));
+                session.OnMouseMove(new Core.Capture.PointI(P(x2), P(y2)));
+                session.OnMouseUp(new Core.Capture.PointI(P(x2), P(y2)), Platform.Capture.MouseButton.Left);
+            }
+            // Chart area: x 240..1000, y 210..685 (dip); the December bar is about x 874..940, y 324..628.
+            Drag(Core.Capture.ShapeKind.Rectangle, 860, 306, 954, 640);
+            Drag(Core.Capture.ShapeKind.Arrow, 1034, 432, 962, 384);
+            Drag(Core.Capture.ShapeKind.Mosaic, 430, 726, 770, 758);
+            foreach (var (x, y) in new[] { (1334.0, 238.0), (1334.0, 368.0), (250.0, 742.0) }) Drag(Core.Capture.ShapeKind.Step, x, y, x, y);
+            session.Tool = Core.Capture.ShapeKind.Text;
+            session.OnMouseDown(new Core.Capture.PointI(P(842), P(266)), Platform.Capture.MouseButton.Left, false);
+            foreach (var c in "12 月创新高") session.OnChar(c);
+            session.Tool = Core.Capture.ShapeKind.Arrow; // commits the text; the toolbar shows the arrow's size and colours
+            Save(host, session.Render(), (fw, fh), path);
+        }
+        finally
+        {
+            session.Close();
         }
     }
 

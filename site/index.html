@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title data-zh="ClipNest：Windows 剪贴板历史、截图贴图和启动器" data-en="ClipNest: clipboard history, screenshots and a launcher for Windows">ClipNest</title>
+  <meta name="description" content="ClipNest 是免费开源的 Windows 剪贴板管理器，集剪贴板历史、截图标注、贴图和启动器于一身，数据只保存在本机。ClipNest is a free, open-source clipboard manager for Windows with screenshots, pins and a launcher." />
+  <meta property="og:title" content="ClipNest" />
+  <meta property="og:description" content="Everything you copy, kept in one beautiful drawer. 把你复制过的一切，都收进一个漂亮的抽屉里。" />
+  <meta property="og:image" content="https://tsix2019.github.io/ClipNest/images/hero-light.webp" />
+  <link rel="icon" href="images/logo.png" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="lang.js"></script>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="images/logo.png" alt="" />ClipNest</a>
+    <nav class="nav-links">
+      <a class="opt" href="#features"><span data-l="zh">功能</span><span data-l="en">Features</span></a>
+      <a class="opt" href="#privacy"><span data-l="zh">隐私</span><span data-l="en">Privacy</span></a>
+      <a class="opt" href="#sponsor"><span data-l="zh">赞助</span><span data-l="en">Sponsor</span></a>
+      <a href="https://github.com/tsix2019/ClipNest">GitHub</a>
+      <button class="lang-btn" onclick="toggleLang()"><span data-l="zh">English</span><span data-l="en">中文</span></button>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="hero wrap">
+    <img class="logo" src="images/logo.png" alt="ClipNest" />
+    <h1>
+      <span data-l="zh">把你复制过的一切，<br /><span class="grad">都收进一个漂亮的抽屉里</span></span>
+      <span data-l="en">Everything you copy,<br /><span class="grad">kept in one beautiful drawer</span></span>
+    </h1>
+    <p class="lead">
+      <span data-l="zh">按 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>，最近复制的文字、图片、文件、链接一字排开，回车就粘贴。截图、贴图、启动器也一起帮你搞定。</span>
+      <span data-l="en">Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> to see everything you copied recently and paste it with <kbd>Enter</kbd>. Screenshots, pins and a launcher are built in.</span>
+    </p>
+    <div class="cta">
+      <a class="btn primary" id="store-btn" href="https://github.com/tsix2019/ClipNest/releases/latest">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3V5.5Zm0 13 7.5 1.1v-7H3v5.9ZM11.5 4.3 21 3v8.5h-9.5V4.3Zm0 15.4L21 21v-8.5h-9.5v7.2Z"/></svg>
+        <span data-l="zh">免费下载</span><span data-l="en">Free download</span>
+      </a>
+      <a class="btn" href="https://github.com/tsix2019/ClipNest">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.4 11.4 0 0 1 6 0C17.6 4.8 18.6 5 18.6 5c.7 1.6.3 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5Z"/></svg>
+        <span data-l="zh">源代码</span><span data-l="en">Source code</span>
+      </a>
+    </div>
+    <p class="meta">
+      <span data-l="zh">Windows 10 1809 及以上 · x64 / ARM64 · 免费开源，无广告，无需账号</span>
+      <span data-l="en">Windows 10 1809 or later · x64 / ARM64 · Free and open source, no ads, no account</span>
+      <br /><a href="code-signing.html">Code signing policy</a>
+    </p>
+    <div class="pills">
+      <span class="pill" data-l="zh">约 28 MB</span><span class="pill" data-l="en">~28 MB download</span>
+      <span class="pill" data-l="zh">后台约 20 MB 内存</span><span class="pill" data-l="en">~20 MB memory</span>
+      <span class="pill" data-l="zh">空闲零 CPU</span><span class="pill" data-l="en">0% CPU when idle</span>
+      <span class="pill" data-l="zh">数据只在本机</span><span class="pill" data-l="en">Data stays on your PC</span>
+    </div>
+    <img class="shot" src="images/hero-light.webp" alt="ClipNest panel" width="1600" height="579" />
+  </div>
+
+  <section class="alt" id="features">
+    <div class="wrap">
+      <h2><span data-l="zh">一个小工具，替你省下无数次切换</span><span data-l="en">One small app, countless fewer clicks</span></h2>
+      <p class="sub"><span data-l="zh">所有功能都在本机运行，打开即用。</span><span data-l="en">Everything runs locally and works right away.</span></p>
+      <div class="grid">
+        <div class="card"><div class="ico">📋</div>
+          <h3><span data-l="zh">剪贴板历史</span><span data-l="en">Clipboard history</span></h3>
+          <p><span data-l="zh">文字、图片、文件、链接、颜色都有专属卡片。直接打字就搜索，图片里的文字也搜得到。</span><span data-l="en">Cards for text, images, files, links and colors. Type to search, even text inside images.</span></p></div>
+        <div class="card"><div class="ico">✨</div>
+          <h3><span data-l="zh">粘贴为…</span><span data-l="en">Paste as…</span></h3>
+          <p><span data-l="zh">大小写、去空格、JSON 格式化、编解码、颜色格式互转、图片转文字，先预览再粘贴。</span><span data-l="en">Change case, clean whitespace, format JSON, encode, convert colors, extract text from images, with a preview.</span></p></div>
+        <div class="card"><div class="ico">📌</div>
+          <h3><span data-l="zh">Pinboard 收藏夹</span><span data-l="en">Pinboards</span></h3>
+          <p><span data-l="zh">常用内容永久保存，签名、地址、回复模板一键填入。</span><span data-l="en">Keep favorites forever and insert signatures, addresses and reply templates in one go.</span></p></div>
+        <div class="card"><div class="ico">📸</div>
+          <h3><span data-l="zh">截图与标注</span><span data-l="en">Screenshots</span></h3>
+          <p><span data-l="zh">自动识别窗口，箭头、文字、马赛克一应俱全；长截图、录 GIF、一键给隐私信息打码。</span><span data-l="en">Smart window detection, arrows, text and mosaic, scrolling screenshots, GIFs and one-click redaction.</span></p></div>
+        <div class="card"><div class="ico">🖼️</div>
+          <h3><span data-l="zh">贴图</span><span data-l="en">Pins</span></h3>
+          <p><span data-l="zh">把截图或剪贴板钉在屏幕最上层，对照资料不用来回切窗口，贴图上的文字可直接复制。</span><span data-l="en">Float a screenshot or the clipboard above every window, and copy the text on it.</span></p></div>
+        <div class="card"><div class="ico">🚀</div>
+          <h3><span data-l="zh">启动器</span><span data-l="en">Launcher</span></h3>
+          <p><span data-l="zh">双击 Ctrl：打开程序（支持拼音）、找文件、搜剪贴板、算数、执行命令。</span><span data-l="en">Double-tap Ctrl to open apps, find files, search your clipboard, calculate and run commands.</span></p></div>
+        <div class="card"><div class="ico">📂</div>
+          <h3><span data-l="zh">对话框跳转</span><span data-l="en">Dialog jump</span></h3>
+          <p><span data-l="zh">“打开 / 另存为”时一键跳到资源管理器里开着的文件夹。</span><span data-l="en">Jump to any folder open in Explorer from Open / Save dialogs.</span></p></div>
+        <div class="card"><div class="ico">🧩</div>
+          <h3><span data-l="zh">Paste Stack</span><span data-l="en">Paste Stack</span></h3>
+          <p><span data-l="zh">连续复制几项，再连按 Ctrl+V 按顺序粘贴，填表神器。</span><span data-l="en">Copy several things, then press Ctrl+V repeatedly to paste them in order.</span></p></div>
+        <div class="card"><div class="ico">🤖</div>
+          <h3><span data-l="zh">AI（可选）</span><span data-l="en">AI (optional)</span></h3>
+          <p><span data-l="zh">填上你自己的 API Key 后，可以就截图提问或原位翻译。不填完全不影响其他功能。</span><span data-l="en">With your own API key, ask about a screenshot or translate it in place. Entirely optional.</span></p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="feature">
+        <div class="text">
+          <h3><span data-l="zh">一眼认出每一条</span><span data-l="en">Recognize every item at a glance</span></h3>
+          <p><span data-l="zh">代码用等宽字体，颜色显示色块，链接显示网页标题。卡片顶部的颜色来自来源程序，按 <kbd>Space</kbd> 看大图。</span><span data-l="en">Code in a monospace font, colors as swatches, links with titles. The header color tells you which app it came from. <kbd>Space</kbd> opens a preview.</span></p>
+        </div>
+        <img src="images/preview.webp" alt="" loading="lazy" width="1600" height="953" />
+      </div>
+      <div class="feature rev">
+        <div class="text">
+          <h3><span data-l="zh">截图、标注、一键打码</span><span data-l="en">Capture, annotate, redact</span></h3>
+          <p><span data-l="zh">按 <kbd>F1</kbd>，鼠标下的窗口自动高亮。箭头、方框、文字、序号随手标，手机号和邮箱一键打码，还能长截图、录 GIF、钉在屏幕上。</span><span data-l="en">Press <kbd>F1</kbd> and the window under the mouse is highlighted. Add arrows, boxes, text and step numbers, hide phone numbers and emails in one click, take scrolling screenshots, record GIFs or pin the result on screen.</span></p>
+        </div>
+        <img src="images/capture.webp" alt="" loading="lazy" width="1600" height="1000" />
+      </div>
+      <div class="feature">
+        <div class="text">
+          <h3><span data-l="zh">双击 Ctrl，搜一切</span><span data-l="en">Double-tap Ctrl, find anything</span></h3>
+          <p><span data-l="zh">程序、文件、剪贴板历史、命令都在一个搜索框里，支持拼音和缩写，越常用排得越前。</span><span data-l="en">Apps, files, clipboard history and commands in one search box, with abbreviations and pinyin. What you use most comes first.</span></p>
+        </div>
+        <img src="images/launcher.webp" alt="" loading="lazy" width="1600" height="980" />
+      </div>
+      <div class="feature rev">
+        <div class="text">
+          <h3><span data-l="zh">粘贴之前，先变个样</span><span data-l="en">Transform before you paste</span></h3>
+          <p><span data-l="zh">右键卡片，选好转换方式，结果实时预览，不适用的选项自动置灰。</span><span data-l="en">Right-click a card and pick a transformation with a live preview. Options that don't apply are greyed out.</span></p>
+        </div>
+        <img src="images/paste-as.webp" alt="" loading="lazy" width="900" height="966" />
+      </div>
+      <div class="feature">
+        <div class="text">
+          <h3><span data-l="zh">搜得到，筛得准</span><span data-l="en">Search and filter</span></h3>
+          <p><span data-l="zh">中英文子串匹配，也可以按类型、来源程序、日期筛选。</span><span data-l="en">Substring search in any language, plus filters by type, source app and date.</span></p>
+        </div>
+        <img src="images/filter.webp" alt="" loading="lazy" width="900" height="559" />
+      </div>
+      <div class="feature rev">
+        <div class="text">
+          <h3><span data-l="zh">浅色、深色随你选</span><span data-l="en">Light or dark</span></h3>
+          <p><span data-l="zh">跟随系统或手动切换。按住 <kbd>Ctrl</kbd> 显示数字，<kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd> 直接粘贴。</span><span data-l="en">Follow the system or choose. Hold <kbd>Ctrl</kbd> for number badges and press <kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd> to paste.</span></p>
+        </div>
+        <img src="images/hero-dark.webp" alt="" loading="lazy" width="1600" height="579" />
+      </div>
+    </div>
+  </section>
+
+  <section class="alt">
+    <div class="wrap" style="max-width: 760px">
+      <h2><span data-l="zh">常用快捷键</span><span data-l="en">Shortcuts</span></h2>
+      <p class="sub"><span data-l="zh">全部可以在设置里修改。</span><span data-l="en">All of them can be changed in Settings.</span></p>
+      <table>
+        <tr><td><span data-l="zh">打开剪贴板面板</span><span data-l="en">Open the clipboard panel</span></td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd></td></tr>
+        <tr><td><span data-l="zh">截图</span><span data-l="en">Screenshot</span></td><td><kbd>F1</kbd></td></tr>
+        <tr><td><span data-l="zh">把剪贴板贴到屏幕上</span><span data-l="en">Pin the clipboard</span></td><td><kbd>F3</kbd></td></tr>
+        <tr><td><span data-l="zh">启动器</span><span data-l="en">Launcher</span></td><td><span data-l="zh">双击</span><span data-l="en">Double-tap</span> <kbd>Ctrl</kbd></td></tr>
+        <tr><td>Paste Stack</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd></td></tr>
+        <tr><td><span data-l="zh">直接粘贴第 N 项</span><span data-l="en">Paste item N</span></td><td><kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd></td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section id="privacy">
+    <div class="wrap">
+      <h2><span data-l="zh">你的数据，只属于你</span><span data-l="en">Your data stays yours</span></h2>
+      <p class="sub"><span data-l="zh">剪贴板里常有密码、地址和工作资料，所以 ClipNest 从设计上就不碰你的数据。</span><span data-l="en">Your clipboard holds passwords, addresses and work documents, so ClipNest is designed never to touch your data.</span></p>
+      <div class="grid">
+        <div class="card"><div class="ico">💻</div>
+          <h3><span data-l="zh">只保存在本机</span><span data-l="en">Stored only on your PC</span></h3>
+          <p><span data-l="zh">没有账号、没有云同步、没有统计和广告，开发者收不到你的任何数据。</span><span data-l="en">No account, no cloud sync, no analytics, no ads. The developer receives none of your data.</span></p></div>
+        <div class="card"><div class="ico">🔒</div>
+          <h3><span data-l="zh">自动跳过敏感内容</span><span data-l="en">Sensitive content skipped</span></h3>
+          <p><span data-l="zh">密码管理器标记的内容和疑似密钥、令牌不会被记录；可以排除程序或暂停记录。</span><span data-l="en">Content flagged by password managers and anything that looks like a key or token is never recorded. Exclude apps or pause any time.</span></p></div>
+        <div class="card"><div class="ico">🌐</div>
+          <h3><span data-l="zh">联网清清楚楚</span><span data-l="en">Clear about the network</span></h3>
+          <p><span data-l="zh">只在获取链接标题、你主动使用 AI、你点击检查更新时联网。</span><span data-l="en">Only to fetch link titles, when you use AI, or when you check for updates.</span></p></div>
+      </div>
+      <p class="sponsor-note"><a href="privacy.html"><span data-l="zh">阅读完整隐私政策 →</span><span data-l="en">Read the full privacy policy →</span></a></p>
+    </div>
+  </section>
+
+  <section class="alt" id="sponsor">
+    <div class="wrap">
+      <h2><span data-l="zh">支持 ClipNest</span><span data-l="en">Support ClipNest</span></h2>
+      <p class="sub">
+        <span data-l="zh">ClipNest 由个人开发者利用业余时间维护，永久免费，所有功能都不收费。如果它帮你省下了时间，欢迎请作者喝杯咖啡，你的支持会让它持续更新。</span>
+        <span data-l="en">ClipNest is built by one developer in their spare time and every feature is free, forever. If it saves you time, consider buying the developer a coffee to keep updates coming.</span>
+      </p>
+      <div class="sponsor-grid" id="sponsor-list"></div>
+      <p class="sponsor-note">
+        <span data-l="zh">赞助完全自愿，不会解锁任何功能。也可以给项目点个 <a href="https://github.com/tsix2019/ClipNest">⭐ Star</a>，或者把它推荐给朋友。</span>
+        <span data-l="en">Sponsoring is entirely voluntary and does not unlock anything. You can also <a href="https://github.com/tsix2019/ClipNest">⭐ star the project</a> or tell a friend.</span>
+      </p>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap" style="max-width: 800px">
+      <h2><span data-l="zh">常见问题</span><span data-l="en">FAQ</span></h2>
+      <p class="sub"></p>
+      <details>
+        <summary><span data-l="zh">真的免费吗？</span><span data-l="en">Is it really free?</span></summary>
+        <p><span data-l="zh">是的。ClipNest 以 MIT 许可证开源，没有广告、没有付费功能，代码在 GitHub 上公开。</span><span data-l="en">Yes. ClipNest is open source under the MIT license, with no ads and no paid features.</span></p>
+      </details>
+      <details>
+        <summary><span data-l="zh">下载后 Windows 提示有风险？</span><span data-l="en">Windows warns me about the download</span></summary>
+        <p><span data-l="zh">新版本刚发布、下载量还少时，SmartScreen 可能会提示。点“更多信息 → 仍要运行”即可；从 Microsoft Store 安装则没有这个提示。</span><span data-l="en">SmartScreen may warn about a new release until it has been downloaded enough times. Click "More info → Run anyway", or install from the Microsoft Store.</span></p>
+      </details>
+      <details>
+        <summary><span data-l="zh">AI 功能需要付费吗？</span><span data-l="en">Does AI cost anything?</span></summary>
+        <p><span data-l="zh">ClipNest 本身不提供 AI 服务，也不收费。需要你在设置里填上自己在 AI 服务商申请的 API Key，费用由服务商按其价格收取；也可以使用本机的 Ollama，完全免费。</span><span data-l="en">ClipNest doesn't sell AI. You enter your own API key from a provider, who bills you directly, or use a local Ollama model for free.</span></p>
+      </details>
+      <details>
+        <summary><span data-l="zh">怎么彻底卸载？</span><span data-l="en">How do I uninstall?</span></summary>
+        <p><span data-l="zh">在 Windows 设置 → 应用 中卸载。如果连历史记录也不要了，再删除 %LocalAppData%\ClipNest 文件夹。</span><span data-l="en">Uninstall from Windows Settings → Apps. To delete your history too, remove %LocalAppData%\ClipNest.</span></p>
+      </details>
+      <details>
+        <summary><span data-l="zh">遇到问题怎么反馈？</span><span data-l="en">Where do I report a problem?</span></summary>
+        <p><span data-l="zh">请到 <a href="https://github.com/tsix2019/ClipNest/issues">GitHub Issues</a> 提交，附上 Windows 版本和复现步骤。</span><span data-l="en">Open an issue on <a href="https://github.com/tsix2019/ClipNest/issues">GitHub</a> with your Windows version and steps to reproduce.</span></p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 ClipNest · <span data-l="zh">MIT 许可证</span><span data-l="en">MIT License</span></span>
+    <nav>
+      <a href="privacy.html"><span data-l="zh">隐私政策</span><span data-l="en">Privacy policy</span></a>
+      <a href="code-signing.html">Code signing policy</a>
+      <a href="https://github.com/tsix2019/ClipNest">GitHub</a>
+      <a href="https://github.com/tsix2019/ClipNest/issues"><span data-l="zh">反馈</span><span data-l="en">Feedback</span></a>
+      <a href="https://github.com/tsix2019/ClipNest/releases"><span data-l="zh">更新日志</span><span data-l="en">Releases</span></a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+  // ---- Fill these in once the accounts exist; empty entries are not shown. ----
+  var STORE_URL = "";            // e.g. "https://apps.microsoft.com/detail/9XXXXXXXXXXX"
+  var SPONSORS = [
+    { zh: "爱发电", en: "Afdian", descZh: "支持微信 / 支付宝，可按月赞助", descEn: "WeChat Pay / Alipay, one-off or monthly", url: "" },
+    { zh: "微信赞赏", en: "WeChat Pay", descZh: "微信扫一扫", descEn: "Scan with WeChat", qr: "" },
+    { zh: "支付宝", en: "Alipay", descZh: "支付宝扫一扫", descEn: "Scan with Alipay", qr: "" },
+    { zh: "GitHub Sponsors", en: "GitHub Sponsors", descZh: "信用卡，可按月赞助", descEn: "Card, one-off or monthly", url: "" },
+    { zh: "Ko-fi", en: "Ko-fi", descZh: "PayPal / 信用卡", descEn: "PayPal or card", url: "" },
+  ];
+
+  (function () {
+    if (STORE_URL) {
+      var b = document.getElementById("store-btn");
+      b.href = STORE_URL;
+      b.querySelector('[data-l="zh"]').textContent = "从 Microsoft Store 获取";
+      b.querySelector('[data-l="en"]').textContent = "Get it from Microsoft Store";
+    }
+    var list = document.getElementById("sponsor-list");
+    var shown = SPONSORS.filter(function (s) { return s.url || s.qr; });
+    if (!shown.length) { list.style.display = "none"; return; }
+    shown.forEach(function (s) {
+      var card = document.createElement(s.url ? "a" : "div");
+      card.className = "card";
+      if (s.url) { card.href = s.url; card.target = "_blank"; card.rel = "noopener"; }
+      card.innerHTML =
+        '<h3><span data-l="zh"></span><span data-l="en"></span></h3>' +
+        '<p><span data-l="zh"></span><span data-l="en"></span></p>' +
+        (s.qr ? '<img class="qr" alt="" />' : "");
+      var spans = card.querySelectorAll("span");
+      spans[0].textContent = s.zh; spans[1].textContent = s.en;
+      spans[2].textContent = s.descZh; spans[3].textContent = s.descEn;
+      if (s.qr) card.querySelector("img").src = s.qr;
+      list.appendChild(card);
+    });
+  })();
+</script>
+</body>
+</html>

@@ -67,6 +67,8 @@ public static class ThemeManager
         {
             Windows.Remove(window);
             Popups.Remove(window);
+            Shown.Remove(window);
+            WaitingForShow.Remove(window); // its AppWindow is gone with it, so no handler to detach
         };
         Apply(window);
     }
@@ -111,12 +113,39 @@ public static class ThemeManager
     {
         try
         {
+            // Setting DWMWA_BORDER_COLOR on a never-shown window makes DWM draw that 1px border at the default
+            // window position: pre-created popups would leave empty outlined rectangles on the desktop.
+            if (!Shown.Contains(window))
+            {
+                if (!window.AppWindow.IsVisible)
+                {
+                    if (WaitingForShow.Add(window)) window.AppWindow.Changed += OnPopupChanged;
+                    return;
+                }
+                Shown.Add(window);
+            }
             var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
             WindowStyler.SetBorderColor(hwnd, IsDark && !IsHighContrast() ? DarkPopupBorder : null);
         }
         catch (Exception)
         {
             // window already closed
+        }
+    }
+
+    private static readonly HashSet<Window> Shown = [];
+    private static readonly HashSet<Window> WaitingForShow = [];
+
+    private static void OnPopupChanged(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowChangedEventArgs args)
+    {
+        if (!args.DidVisibilityChange || !sender.IsVisible) return;
+        sender.Changed -= OnPopupChanged;
+        foreach (var window in WaitingForShow.ToArray())
+        {
+            if (window.AppWindow != sender) continue;
+            WaitingForShow.Remove(window);
+            Shown.Add(window);
+            if (Popups.Contains(window)) ApplyBorder(window);
         }
     }
 

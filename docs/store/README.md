@@ -50,7 +50,7 @@
 
 ## 2. 预留应用名
 
-- [ ] Partner Center → Apps and games → **New product → MSIX or PWA app** → 输入 `ClipNest` → Check availability → Reserve。
+- [x] 已预留：`ClipNest` 已被他人占用，本产品为 **`ClipNest+`**（商店 ID `9P7LZ8NSX45F`）。另一个预留名 `ClipNest - Clipboard & Screenshot` 带描述性文字，不使用。
 - [ ] 如果 `ClipNest` 已被占用：政策 10.1.1 要求名字唯一、**不得包含营销或描述性文字**。备选如 `ClipNest Clipboard` 有被判 “描述性关键词” 的风险，优先考虑独特的组合词。
 - [ ] 预留后在 **Product management → Product identity** 记下这三个值（大小写、空格必须一字不差）：
   - `Package/Identity/Name`（类似 `12345YourName.ClipNest`）
@@ -76,17 +76,22 @@
 
 | 文件 | 作用 |
 |---|---|
-| [`packaging/Package.appxmanifest`](../../packaging/Package.appxmanifest) | 清单：`runFullTrust`、`windows.startupTask`（`ClipNestStartup`，`Enabled="false"`）、`windows.appExecutionAlias`（`clipnest.exe`）、MinVersion `10.0.17763.0`、语言 zh-CN / en-US。**`Identity/@Name`、`Identity/@Publisher`、`PublisherDisplayName` 是占位符**，需从 Partner Center 填入（见下） |
+| [`packaging/Package.appxmanifest`](../../packaging/Package.appxmanifest) | 清单：`runFullTrust`、`windows.startupTask`（`ClipNestStartup`，`Enabled="false"`）、`windows.appExecutionAlias`（`clipnest.exe`）、MinVersion `10.0.17763.0`、语言 zh-CN / en-US。包标识已按 Partner Center 填好（见下） |
 | [`packaging/Assets/*.png`](../../packaging/Assets) | 包内图标（4.3 表中的 100/200/400% 与 Square44x44 的 targetsize / unplated / lightunplated），已提交 |
 | [`packaging/make-assets.py`](../../packaging/make-assets.py) | 由 `src/ClipNest.App/Assets/Logo.png` 生成上面的 PNG（超过 256 px 的尺寸改用 `tools/make-icon.py` 的矢量绘制，避免放大发糊）。改图标后运行 `python packaging/make-assets.py` 并提交 |
 | [`packaging/make-msix.ps1`](../../packaging/make-msix.ps1) | 发布目录 → 包目录（去掉 `.pdb`，图标放 `Assets\Store`，写入 `AppxManifest.xml` 并填入 `Version`=`x.y.z.0` 与架构）→ `makepri` 生成合并后的 `resources.pri`（图标的缩放变体 + `ClipNest.pri` 及 WinUI 自带的 `.pri`）→ `makeappx pack` 输出未签名的 `ClipNest-<ver>-<arch>.msix` |
 
-**填写包标识**（Partner Center → Product management → Product identity），二选一：
+**包标识**（Partner Center → Product management → Product identity，已写入清单）：
 
-1. 直接改 `packaging/Package.appxmanifest` 里三个 `PLACEHOLDER` 值并提交；或
-2. 在 GitHub 仓库 Settings → Secrets and variables → Actions → **Variables** 中添加 `STORE_IDENTITY_NAME`、`STORE_PUBLISHER`、`STORE_PUBLISHER_DISPLAY_NAME`，CI 会传给 `make-msix.ps1`（本地可用 `-IdentityName/-Publisher/-PublisherDisplayName` 参数）。
+| 字段 | 值 |
+|---|---|
+| 商店 ID | `9P7LZ8NSX45F`（https://apps.microsoft.com/detail/9P7LZ8NSX45F ，上架后可用） |
+| `Identity/@Name` | `YongjunTang.ClipNest-ClipboardScreenshot` |
+| `Identity/@Publisher` | `CN=C06D6BA6-CC11-48E5-A8C7-4DFC01556EB5` |
+| `PublisherDisplayName` | `Yongjun Tang` |
+| `DisplayName` | `ClipNest+`（必须是已预留名称之一） |
 
-占位符未替换时脚本会给出警告，包仍能生成，但 Partner Center 会因标识不符拒收。
+`Identity/@Name` 是第一次预留名称时生成的，之后改显示名也不会变。如需覆盖，`make-msix.ps1` 仍接受 `-IdentityName/-Publisher/-PublisherDisplayName`，CI 读取仓库变量 `STORE_IDENTITY_NAME`、`STORE_PUBLISHER`、`STORE_PUBLISHER_DISPLAY_NAME`（未设置时用清单里的值）。
 
 清单要点（与文档核对过）：
 

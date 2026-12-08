@@ -22,6 +22,7 @@ public sealed unsafe class TrayIcon : IDisposable
     private nint _icon;
     private string _tooltip;
     private bool _added;
+    private (string Title, string Message)? _pending; // shown once the icon exists (at sign-in Explorer may not be ready yet)
 
     /// <summary>Left click / keyboard select.</summary>
     public event Action? Clicked;
@@ -62,7 +63,7 @@ public sealed unsafe class TrayIcon : IDisposable
         Copy(title, data.szInfoTitle, 64);
         Copy(message, data.szInfo, 256);
         data.dwInfoFlags = NIIF_INFO | NIIF_NOSOUND;
-        Shell_NotifyIconW(NIM_MODIFY, ref data);
+        _pending = _added && Shell_NotifyIconW(NIM_MODIFY, ref data) ? null : (title, message);
     }
 
     private void Add()
@@ -71,6 +72,7 @@ public sealed unsafe class TrayIcon : IDisposable
         _added = Shell_NotifyIconW(NIM_ADD, ref data);
         data.uVersion = NOTIFYICON_VERSION_4;
         Shell_NotifyIconW(NIM_SETVERSION, ref data);
+        if (_added && _pending is { } p) ShowNotification(p.Title, p.Message);
     }
 
     private NOTIFYICONDATAW Data(uint flags)

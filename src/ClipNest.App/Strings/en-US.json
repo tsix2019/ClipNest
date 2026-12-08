@@ -83,7 +83,7 @@
   "Tray_Tooltip": "ClipNest — {0}",
   "Tray_TooltipPaused": "ClipNest (recording paused)",
 
-  "Notify_Running": "ClipNest is running in the background. Press {0} to open it.",
+  "Notify_Running": "ClipNest has started and is running in the background. Press {0} to open it.",
   "Notify_HotkeyFailedTitle": "Shortcut unavailable",
   "Notify_HotkeyFailed": "{0} is already used by another app. Pick another shortcut in Settings.",
   "Notify_CopiedTitle": "Copied to clipboard",

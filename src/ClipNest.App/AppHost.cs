@@ -228,8 +228,8 @@ public sealed class AppHost : IDisposable
             Tray.ShowNotification(Loc.Get("Notify_HotkeyFailedTitle"), Loc.Format("Notify_HotkeyFailed", string.Join(", ", failed)));
         else if (!Settings.OnboardingDone && !_autostart && Environment.GetEnvironmentVariable("CLIPNEST_SNAPSHOT") is null)
             new OnboardingWindow(this).Activate();
-        else if (!_autostart)
-            Tray.ShowNotification("ClipNest", Loc.Format("Notify_Running", Settings.PanelHotkey));
+        else
+            Tray.ShowNotification("ClipNest", Loc.Format("Notify_Running", Settings.PanelHotkey)); // every start, sign-in start included
 
         if (recovered)
             Tray.ShowNotification("ClipNest", Loc.Get("Notify_DbRecovered"));

@@ -37,7 +37,9 @@ public sealed partial class DialogJumpBar : Window
         WindowStyler.SetRoundedCorners(_hwnd);
         WindowStyler.RemoveFrame(_hwnd);
         WindowStyler.SetCaptureExcluded(_hwnd, host.Settings.HideFromCapture);
-        SystemBackdrop = new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop();
+        // The acrylic backdrop is attached on first show (see PanelWindow): set on a never-shown window, DWM
+        // draws it as a blank topmost rectangle at the default window position.
+        AppWindow.Changed += OnAppWindowChanged;
 
         var title = new TextBlock { Text = Loc.Get("Jump_Title"), VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, Margin = new Thickness(4, 0, 6, 0) };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Padding = new Thickness(8, 4, 8, 4) };
@@ -72,9 +74,17 @@ public sealed partial class DialogJumpBar : Window
         WindowStyler.SetCaptureExcluded(_hwnd, _host.Settings.HideFromCapture); // the setting may have changed since creation
         if (!_shown)
         {
-            AppWindow.Show(false);
+            SystemBackdrop ??= new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop();
             _shown = true;
+            AppWindow.Show(false);
         }
+    }
+
+    private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+    {
+        if (!args.DidVisibilityChange || !sender.IsVisible || _shown) return;
+        Log.Warn("Dialog jump bar was made visible outside Show; hiding it");
+        sender.Hide();
     }
 
     /// <summary>Keeps the bar under the dialog (or just inside its bottom edge when there is no room below).</summary>

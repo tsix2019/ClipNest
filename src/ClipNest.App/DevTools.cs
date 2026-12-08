@@ -312,17 +312,17 @@ internal static class DevTools
             var root = host.DataDirectory;
             var documents = Path.Combine(root, "Documents");
             var pictures = Path.Combine(root, "Pictures");
-            var shots = Path.Combine(pictures, "截图");
+            var shots = Path.Combine(pictures, L("截图", "Screenshots"));
             Directory.CreateDirectory(shots);
-            foreach (var (dir, name) in new[] { (documents, "截图规范.md"), (shots, "截图 2026-12-01 101524.png"), (shots, "截图 2026-11-28 163012.png") })
+            foreach (var (dir, name) in new[] { (documents, L("截图规范.md", "Screenshot guidelines.md")), (shots, L("截图 2026-12-01 101524.png", "Screenshot 2026-12-01 101524.png")), (shots, L("截图 2026-11-28 163012.png", "Screenshot 2026-11-28 163012.png")) })
             {
                 var file = Path.Combine(dir, name);
                 if (!File.Exists(file)) File.WriteAllBytes(file, name.EndsWith(".png") ? host.Images.EncodePng(Paint(320, 200, Mint), 320, 200) : []);
             }
             var notepad = @"C:\Windows\notepad.exe";
             var now = DateTimeOffset.Now;
-            host.Ingestor.Ingest(new ClipboardSnapshot { Text = "截图后按 Ctrl+T 钉在屏幕上，对照着填表很方便。", SourceAppPath = notepad }, now - TimeSpan.FromMinutes(26));
-            host.Ingestor.Ingest(new ClipboardSnapshot { Text = "截图标注规范：箭头用红色，步骤编号从 1 开始，敏感信息一律打码。", SourceAppPath = notepad }, now - TimeSpan.FromHours(3));
+            host.Ingestor.Ingest(new ClipboardSnapshot { Text = L("截图后按 Ctrl+T 钉在屏幕上，对照着填表很方便。", "After a screenshot, press Ctrl+T to pin it on screen while you fill in the form."), SourceAppPath = notepad }, now - TimeSpan.FromMinutes(26));
+            host.Ingestor.Ingest(new ClipboardSnapshot { Text = L("截图标注规范：箭头用红色，步骤编号从 1 开始，敏感信息一律打码。", "Screenshot guidelines: red arrows, number steps from 1, always pixelate personal data."), SourceAppPath = notepad }, now - TimeSpan.FromHours(3));
             host.Settings.UseEverything = false;
             host.Settings.FileIndexFolders = [documents, pictures];
             host.FileIndex.Restart();
@@ -332,11 +332,49 @@ internal static class DevTools
             host.LauncherWindow.SuppressAutoHide = true;
             host.LauncherWindow.ShowLauncher();
             await Task.Delay(800);
-            host.LauncherWindow.SetQueryForTests("截图");
+            host.LauncherWindow.SetQueryForTests(L("截图", "screenshot"));
             await Task.Delay(2500); // sources and icons
             await SaveAsync((UIElement)host.LauncherWindow.Content, Path.Combine(outDir, "launcher.png"));
             host.LauncherWindow.HideNow();
             log.AppendLine("launcher ok");
+
+            // Microsoft Store listing shots (CLIPNEST_STORE_SHOTS=1): panel light/dark, a pinboard, settings pages.
+            // Transparent where the acrylic is; composited onto a background afterwards.
+            if (Environment.GetEnvironmentVariable("CLIPNEST_STORE_SHOTS") is { Length: > 0 })
+            {
+                foreach (var mode in new[] { ThemeManager.Light, ThemeManager.Dark })
+                {
+                    ThemeManager.SetMode(mode);
+                    host.Panel.ShowPanel();
+                    await Task.Delay(2500);
+                    await SaveAsync((UIElement)host.Panel.Content, Path.Combine(outDir, $"panel-{mode}.png"));
+                    host.Panel.HideNow();
+                    await Task.Delay(300);
+                }
+                ThemeManager.SetMode(ThemeManager.Light);
+                if (host.Panel.ViewModel.Tabs.Count > 2)
+                {
+                    host.Panel.ViewModel.SelectTab(host.Panel.ViewModel.Tabs[2]);
+                    host.Panel.ShowPanel();
+                    await Task.Delay(2500);
+                    await SaveAsync((UIElement)host.Panel.Content, Path.Combine(outDir, "panel-pinboard.png"));
+                    host.Panel.HideNow();
+                    host.Panel.ViewModel.SelectTab(host.Panel.ViewModel.Tabs[0]);
+                }
+                host.OpenSettings();
+                await Task.Delay(2500);
+                if (host.SettingsWindowForTests is { } settings)
+                {
+                    foreach (var page in new[] { "General", "Privacy", "Ai", "Launcher" })
+                    {
+                        settings.ShowPage(page);
+                        await Task.Delay(1000);
+                        await SaveAsync((UIElement)settings.Content, Path.Combine(outDir, $"settings-{page.ToLowerInvariant()}.png"));
+                    }
+                    settings.Close();
+                }
+                log.AppendLine("store ok");
+            }
         }
         catch (Exception e)
         {
@@ -359,13 +397,13 @@ internal static class DevTools
             p.RoundRect(wx, wy, ww, wh, P(10), 0xFFFFFFFF, 0xFFD9DCE3);
             p.FillRect(wx + 1, wy + P(40), ww - 2, 1, 0xFFE5E7EB);
             p.FillEllipse(wx + P(16), wy + P(14), P(12), P(12), 0xFF22C55E);
-            p.Text("Q4 销售看板.xlsx", wx + P(38), wy + P(11), P(13), 0xFF374151);
-            p.Text("2026 第四季度 · 各渠道销售额", wx + P(40), wy + P(66), P(22), 0xFF111827, bold: true);
-            p.Text("单位：万元　数据更新于 12 月 1 日", wx + P(40), wy + P(102), P(13), 0xFF6B7280);
-            string[] months = ["7 月", "8 月", "9 月", "10 月", "11 月", "12 月"];
+            p.Text(L("Q4 销售看板.xlsx", "Q4 Sales Dashboard.xlsx"), wx + P(38), wy + P(11), P(13), 0xFF374151);
+            p.Text(L("2026 第四季度 · 各渠道销售额", "Q4 2026 · Sales by channel"), wx + P(40), wy + P(66), P(22), 0xFF111827, bold: true);
+            p.Text(L("单位：万元　数据更新于 12 月 1 日", "In thousands of USD · Updated Dec 1"), wx + P(40), wy + P(102), P(13), 0xFF6B7280);
+            string[] months = Loc.Language == "zh-CN" ? ["7 月", "8 月", "9 月", "10 月", "11 月", "12 月"] : ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
             for (var i = 0; i < months.Length; i++)
                 p.TextCentered(months[i], new Platform.Capture.RectF(wx + P(40 + 760 * 0.08 + 760 * 0.87 / 6 * i), wy + P(140 + 475 * 0.885), P(760 * 0.87 / 6), P(20)), P(12), 0xFF6B7280);
-            (string Label, string Value, uint Color)[] kpis = [("总销售额", "¥ 1,284 万", 0xFF111827), ("环比增长", "+18.6%", 0xFF16A34A), ("新增客户", "3,420", 0xFF111827)];
+            (string Label, string Value, uint Color)[] kpis = [(L("总销售额", "Total sales"), L("¥ 1,284 万", "$ 1.84 M"), 0xFF111827), (L("环比增长", "QoQ growth"), "+18.6%", 0xFF16A34A), (L("新增客户", "New customers"), "3,420", 0xFF111827)];
             for (var i = 0; i < kpis.Length; i++)
             {
                 float kx = wx + P(840), ky = wy + P(140 + i * 130);
@@ -373,8 +411,8 @@ internal static class DevTools
                 p.Text(kpis[i].Label, kx + P(20), ky + P(18), P(14), 0xFF6B7280);
                 p.Text(kpis[i].Value, kx + P(20), ky + P(46), P(30), kpis[i].Color, bold: true);
             }
-            p.Text("大客户联系人：王小明　138 0000 0000　demo@example.com", wx + P(70), wy + P(660), P(15), 0xFF374151);
-            p.Text("备注：12 月数据含双十二活动，已剔除退款订单。", wx + P(70), wy + P(700), P(15), 0xFF374151);
+            p.Text(L("大客户联系人：王小明　138 0000 0000　demo@example.com", "Key account: Alex Morgan   +1 555 0100 0199   demo@example.com"), wx + P(70), wy + P(660), P(15), 0xFF374151);
+            p.Text(L("备注：12 月数据含双十二活动，已剔除退款订单。", "Note: December includes the holiday sale; refunds excluded."), wx + P(70), wy + P(700), P(15), 0xFF374151);
         }
         surface.Flush();
         var chartW = P(760);
@@ -402,7 +440,7 @@ internal static class DevTools
             foreach (var (x, y) in new[] { (1334.0, 238.0), (1334.0, 368.0), (250.0, 742.0) }) Drag(Core.Capture.ShapeKind.Step, x, y, x, y);
             session.Tool = Core.Capture.ShapeKind.Text;
             session.OnMouseDown(new Core.Capture.PointI(P(842), P(266)), Platform.Capture.MouseButton.Left, false);
-            foreach (var c in "12 月创新高") session.OnChar(c);
+            foreach (var c in L("12 月创新高", "Record month")) session.OnChar(c);
             session.Tool = Core.Capture.ShapeKind.Arrow; // commits the text; the toolbar shows the arrow's size and colours
             Save(host, session.Render(), (fw, fh), path);
         }
@@ -411,6 +449,9 @@ internal static class DevTools
             session.Close();
         }
     }
+
+    /// <summary>Demo text in the UI language, so English shots don't show Chinese sample data.</summary>
+    private static string L(string zh, string en) => Loc.Language == "zh-CN" ? zh : en;
 
     private static Microsoft.UI.Dispatching.DispatcherQueueTimer? _stackTimer;
 
@@ -423,7 +464,7 @@ internal static class DevTools
         {
             if (!host.Stack.IsOpen || host.Stack.Items.Count > 0) return;
             var now = DateTimeOffset.Now;
-            string[] lines = ["收件人：王小明", "地址：上海市徐汇区示例路 100 号", "电话：021-5555 0123"];
+            string[] lines = Loc.Language == "zh-CN" ? ["收件人：王小明", "地址：上海市徐汇区示例路 100 号", "电话：021-5555 0123"] : ["Alex Morgan", "100 Example Street, Seattle, WA", "+1 555 0100 0123"];
             foreach (var text in lines)
                 host.Stack.Items.Add(new ClipItem { Kind = ClipKind.Text, Text = text, CharCount = text.Length, CreatedAt = now });
         };
@@ -456,7 +497,7 @@ internal static class DevTools
         Png(Mint, 1200, 800, Path.Combine(pictures, "mint.png"));
         Png(Aurora, 1200, 800, Path.Combine(pictures, "aurora.png"));
         var chart = Png(Chart, 960, 600);
-        var roadmap = Path.Combine(documents, "产品路线图.docx");
+        var roadmap = Path.Combine(documents, L("产品路线图.docx", "Product roadmap.docx"));
         File.WriteAllBytes(roadmap, []);
 
         var programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
@@ -494,27 +535,27 @@ internal static class DevTools
             Text = "git log --oneline --graph --decorate -20\ngit switch -c feature/pinboard-reorder\ngit push -u origin HEAD",
             SourceAppPath = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
         }, TimeSpan.FromHours(22));
-        var template = Add(new ClipboardSnapshot { Text = "{date} 日报\n- 今日完成：\n- 明日计划：\n- 需要协助：", SourceAppPath = notepad }, TimeSpan.FromHours(20));
+        var template = Add(new ClipboardSnapshot { Text = L("{date} 日报\n- 今日完成：\n- 明日计划：\n- 需要协助：", "Daily update {date}\n- Done today:\n- Plan for tomorrow:\n- Blockers:"), SourceAppPath = notepad }, TimeSpan.FromHours(20));
         Add(new ClipboardSnapshot { Text = "#8B5CF6", SourceAppPath = App(chrome) }, TimeSpan.FromHours(6));
         Add(new ClipboardSnapshot { Png = chart, ImageWidth = 960, ImageHeight = 600, SourceAppPath = App(excel) }, TimeSpan.FromHours(3));
         Add(new ClipboardSnapshot { Files = [roadmap], SourceAppPath = explorer }, TimeSpan.FromHours(2));
         var link = Add(new ClipboardSnapshot { Text = "https://learn.microsoft.com/windows/apps/winui/winui3/", SourceAppPath = edge }, TimeSpan.FromMinutes(75));
         Add(new ClipboardSnapshot
         {
-            Text = "产品周会纪要\n1. 面板动画改为 220ms 缓动曲线\n2. Pinboard 支持拖动卡片固定\n3. 周五发布 Beta 版本",
-            Html = "<b>产品周会纪要</b><ol><li>面板动画改为 220ms 缓动曲线</li><li>Pinboard 支持拖动卡片固定</li><li>周五发布 Beta 版本</li></ol>",
+            Text = L("产品周会纪要\n1. 面板动画改为 220ms 缓动曲线\n2. Pinboard 支持拖动卡片固定\n3. 周五发布 Beta 版本", "Weekly product sync\n1. Panel animation: 220 ms ease-out\n2. Pinboards: drag cards to pin\n3. Beta ships on Friday"),
+            Html = L("<b>产品周会纪要</b><ol><li>面板动画改为 220ms 缓动曲线</li><li>Pinboard 支持拖动卡片固定</li><li>周五发布 Beta 版本</li></ol>", "<b>Weekly product sync</b><ol><li>Panel animation: 220 ms ease-out</li><li>Pinboards: drag cards to pin</li><li>Beta ships on Friday</li></ol>"),
             SourceAppPath = App(word),
         }, TimeSpan.FromMinutes(30));
         var art = Add(new ClipboardSnapshot { Png = aurora, ImageWidth = 1600, ImageHeight = 1000, SourceAppPath = App(chrome) }, TimeSpan.FromMinutes(18));
         Add(new ClipboardSnapshot { Files = [sunsetFile], SourceAppPath = explorer }, TimeSpan.FromMinutes(9));
         Add(new ClipboardSnapshot { Text = "#FF6B6B", SourceAppPath = App(powerpoint) }, TimeSpan.FromMinutes(4));
-        Add(new ClipboardSnapshot { Text = "明天 10:00 和设计组过一遍新版卡片样式，记得带上深色模式的截图。", SourceAppPath = notepad }, TimeSpan.FromMinutes(1));
+        Add(new ClipboardSnapshot { Text = L("明天 10:00 和设计组过一遍新版卡片样式，记得带上深色模式的截图。", "Tomorrow 10:00: review the new card style with design. Bring the dark mode screenshots."), SourceAppPath = notepad }, TimeSpan.FromMinutes(1));
         Add(new ClipboardSnapshot { Text = "Simplicity is prerequisite for reliability.", SourceAppPath = edge }, TimeSpan.FromSeconds(20));
 
         host.Repository.SetLinkTitle(link, "WinUI 3 - Windows apps | Microsoft Learn");
-        var work = host.Repository.AddPinboard("工作", 5);
-        var snippets = host.Repository.AddPinboard("代码片段", 3);
-        var ideas = host.Repository.AddPinboard("灵感", 1);
+        var work = host.Repository.AddPinboard(L("工作", "Work"), 5);
+        var snippets = host.Repository.AddPinboard(L("代码片段", "Snippets"), 3);
+        var ideas = host.Repository.AddPinboard(L("灵感", "Ideas"), 1);
         host.Repository.SetPinboard(link, work);
         host.Repository.SetPinboard(snippet, snippets);
         host.Repository.SetPinboard(template, snippets);

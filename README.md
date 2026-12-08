@@ -208,7 +208,14 @@
 ## 反馈与支持
 
 - 遇到问题或有想法：到 [Issues](../../issues) 告诉我。
-- 觉得好用：给项目点个 ⭐，或者 [请作者喝杯咖啡](https://tsix2019.github.io/ClipNest/#sponsor)，你的支持会让 ClipNest 持续更新。
+- 觉得好用：给项目点个 ⭐，或者请作者喝杯咖啡，你的支持会让 ClipNest 持续更新。赞助完全自愿，不会解锁任何功能。
+
+<table>
+<tr>
+<td align="center"><img src="site/images/sponsor-wechat.webp" width="200" alt="微信收款码" /><br/>微信</td>
+<td align="center"><img src="site/images/sponsor-alipay.webp" width="200" alt="支付宝收款码" /><br/>支付宝</td>
+</tr>
+</table>
 
 ## 致谢与许可
 

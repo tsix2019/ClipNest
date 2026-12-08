@@ -102,7 +102,7 @@ Uninstall ClipNest from Windows Settings → Apps. To remove your history too, d
 ## Feedback and support
 
 - Found a bug or have an idea? Open an [issue](../../issues).
-- Enjoying ClipNest? Star the project or [support the developer](https://tsix2019.github.io/ClipNest/#sponsor).
+- Enjoying ClipNest? Star the project or [support the developer](https://tsix2019.github.io/ClipNest/#sponsor) (WeChat Pay / Alipay). Sponsoring is voluntary and unlocks nothing.
 
 ## Credits and license
 

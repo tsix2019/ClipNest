@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSIX manifest for the Microsoft Store build. packaging/make-msix.ps1 copies it into the package as AppxManifest.xml
+  and fills in Version (x.y.z.0 from Directory.Build.props) and ProcessorArchitecture.
+
+  FILL FROM PARTNER CENTER (Product management > Product identity), character for character:
+    Identity/@Name                     "Package/Identity/Name"        e.g. 12345YourName.ClipNest
+    Identity/@Publisher                "Package/Identity/Publisher"   e.g. CN=XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX
+    Properties/PublisherDisplayName    "Package/Properties/PublisherDisplayName"
+  Either edit the three PLACEHOLDER values below, or pass them to make-msix.ps1 (-IdentityName, -Publisher,
+  -PublisherDisplayName; CI reads the repository variables STORE_IDENTITY_NAME, STORE_PUBLISHER and
+  STORE_PUBLISHER_DISPLAY_NAME). Partner Center rejects a package whose identity does not match the reserved name.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 desktop rescap">
+
+  <Identity
+    Name="PLACEHOLDER.ClipNest"
+    Publisher="CN=PLACEHOLDER-FROM-PARTNER-CENTER"
+    Version="0.0.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>ClipNest</DisplayName>
+    <PublisherDisplayName>PLACEHOLDER-PUBLISHER-DISPLAY-NAME</PublisherDisplayName>
+    <Logo>Assets\Store\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <!-- Same minimum as SupportedOSPlatformVersion in ClipNest.App.csproj. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="zh-CN" />
+    <Resource Language="en-US" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="ClipNest.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="ClipNest"
+        Description="Clipboard history, screenshots and a launcher for Windows"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Store\Square150x150Logo.png"
+        Square44x44Logo="Assets\Store\Square44x44Logo.png">
+        <uap:DefaultTile
+          Wide310x150Logo="Assets\Store\Wide310x150Logo.png"
+          Square71x71Logo="Assets\Store\SmallTile.png"
+          Square310x310Logo="Assets\Store\LargeTile.png"
+          ShortName="ClipNest" />
+      </uap:VisualElements>
+
+      <Extensions>
+        <!-- Sign-in start (policy 10.2.8): disabled until the user agrees in onboarding or Settings, which calls
+             StartupTask.RequestEnableAsync (src/ClipNest.Platform/SystemServices.cs, PackagedStartup). -->
+        <desktop:Extension Category="windows.startupTask" Executable="ClipNest.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="ClipNestStartup" Enabled="false" DisplayName="ClipNest" />
+        </desktop:Extension>
+
+        <!-- Lets terminals, shortcuts and AutoHotkey run "clipnest" with the toggle switch (the exe path under
+             WindowsApps changes with every update). XML comments can't contain a double hyphen, hence no literal. -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="ClipNest.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="clipnest.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- Required for a full-trust desktop app; no allowElevation, no unvirtualizedResources. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

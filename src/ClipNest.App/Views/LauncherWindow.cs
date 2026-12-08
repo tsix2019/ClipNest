@@ -79,6 +79,7 @@ public sealed partial class LauncherWindow : Window
         WindowStyler.SetRoundedCorners(_hwnd);
         WindowStyler.RemoveFrame(_hwnd);
         WindowStyler.SetCaptureExcluded(_hwnd, host.Settings.HideFromCapture);
+        WindowStyler.ParkOffscreen(_hwnd); // created hidden at startup: see ParkOffscreen
         // The acrylic backdrop is attached on first show (see PanelWindow): the window is pre-created hidden at
         // startup, and set on a never-shown window DWM draws it as a blank topmost rectangle at the default position.
         AppWindow.Changed += (sender, args) =>

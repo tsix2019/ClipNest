@@ -4,7 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
-using Windows.Storage.Pickers;
+using Microsoft.Windows.Storage.Pickers; // Windows App SDK pickers: unlike the WinRT ones they also work when ClipNest runs as administrator
 using WinRT.Interop;
 
 namespace ClipNest.App.Views;
@@ -511,9 +511,7 @@ public sealed partial class SettingsWindow : Window
 
     private async void ScreenshotFolderChange_Click(object sender, RoutedEventArgs e)
     {
-        var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.PicturesLibrary };
-        picker.FileTypeFilter.Add("*");
-        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        var picker = new FolderPicker(AppWindow.Id) { SuggestedStartLocation = PickerLocationId.PicturesLibrary };
         var folder = await picker.PickSingleFolderAsync();
         if (folder is null) return;
         _host.Settings.ScreenshotFolder = folder.Path;
@@ -978,9 +976,7 @@ public sealed partial class SettingsWindow : Window
     {
         try
         {
-            var picker = new FolderPicker();
-            picker.FileTypeFilter.Add("*");
-            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+            var picker = new FolderPicker(AppWindow.Id);
             if (await picker.PickSingleFolderAsync() is not { } folder) return;
             if (_host.Settings.FileIndexFolders.Count == 0) _host.Settings.FileIndexFolders.AddRange(Launcher.FileIndexer.DefaultRoots);
             if (!_host.Settings.FileIndexFolders.Contains(folder.Path, StringComparer.OrdinalIgnoreCase)) _host.Settings.FileIndexFolders.Add(folder.Path);
@@ -1327,9 +1323,8 @@ public sealed partial class SettingsWindow : Window
 
     private async void Export_Click(object sender, RoutedEventArgs e)
     {
-        var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = $"ClipNest-{DateTime.Now:yyyyMMdd}" };
+        var picker = new FileSavePicker(AppWindow.Id) { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = $"ClipNest-{DateTime.Now:yyyyMMdd}" };
         picker.FileTypeChoices.Add("ZIP", [".zip"]);
-        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
         var file = await picker.PickSaveFileAsync();
         if (file is null) return;
         try
@@ -1346,9 +1341,8 @@ public sealed partial class SettingsWindow : Window
 
     private async void Import_Click(object sender, RoutedEventArgs e)
     {
-        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+        var picker = new FileOpenPicker(AppWindow.Id) { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
         picker.FileTypeFilter.Add(".zip");
-        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
         var file = await picker.PickSingleFileAsync();
         if (file is null) return;
         if (!await ConfirmAsync(Loc.Get("Settings_ImportConfirmTitle"), Loc.Get("Settings_ImportConfirmBody"), Loc.Get("Settings_Import"))) return;
@@ -1457,9 +1451,8 @@ public sealed partial class SettingsWindow : Window
 
     private async void AddApp_Click(object sender, RoutedEventArgs e)
     {
-        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.ComputerFolder };
+        var picker = new FileOpenPicker(AppWindow.Id) { SuggestedStartLocation = PickerLocationId.ComputerFolder };
         picker.FileTypeFilter.Add(".exe");
-        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
         var file = await picker.PickSingleFileAsync();
         if (file is not null) AddIgnored(file.Path);
     }

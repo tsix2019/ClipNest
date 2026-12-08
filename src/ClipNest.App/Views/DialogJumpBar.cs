@@ -37,6 +37,7 @@ public sealed partial class DialogJumpBar : Window
         WindowStyler.SetRoundedCorners(_hwnd);
         WindowStyler.RemoveFrame(_hwnd);
         WindowStyler.SetCaptureExcluded(_hwnd, host.Settings.HideFromCapture);
+        WindowStyler.ParkOffscreen(_hwnd); // created hidden at startup: see ParkOffscreen
         // The acrylic backdrop is attached on first show (see PanelWindow): set on a never-shown window, DWM
         // draws it as a blank topmost rectangle at the default window position.
         AppWindow.Changed += OnAppWindowChanged;

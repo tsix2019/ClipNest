@@ -262,6 +262,14 @@ public static class WindowStyler
     }
 
     /// <summary>Windows 11 rounded corners; ignored on Windows 10.</summary>
+    /// <summary>
+    /// Moves a pre-created, not yet shown window off every monitor at 1x1. DWM can draw the rounded border of
+    /// such a window at its default position even though it is hidden, which left empty outlined frames on the
+    /// desktop. The window is placed properly when it is first shown.
+    /// </summary>
+    public static void ParkOffscreen(nint hwnd) =>
+        SetWindowPos(hwnd, 0, -32000, -32000, 1, 1, SWP_NOZORDER | SWP_NOACTIVATE);
+
     public static void SetRoundedCorners(nint hwnd)
     {
         var pref = Dwmapi.DWMWCP_ROUND;

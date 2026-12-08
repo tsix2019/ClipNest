@@ -47,13 +47,26 @@ RestartApplications=no
 LicenseFile=..\LICENSE
 
 [Languages]
-Name: "en"; MessagesFile: "compiler:Default.isl"
+; The privacy notice is shown before installing (required for SignPath Foundation signing).
+Name: "en"; MessagesFile: "compiler:Default.isl"; InfoBeforeFile: "privacy-en.txt"
 #if FileExists(CompilerPath + "Languages\ChineseSimplified.isl")
-Name: "zh"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "zh"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"; InfoBeforeFile: "privacy-zh.txt"
+#endif
+
+[CustomMessages]
+en.OptionsGroup=Options (can be changed later in Settings):
+en.TaskStartup=Start ClipNest when I sign in to Windows
+en.TaskLinkTitles=Fetch titles of copied links (visits the copied web address)
+#if FileExists(CompilerPath + "Languages\ChineseSimplified.isl")
+zh.OptionsGroup=选项（以后可在设置中修改）：
+zh.TaskStartup=登录 Windows 时自动启动 ClipNest
+zh.TaskLinkTitles=获取复制的链接的网页标题（会访问所复制的网址）
 #endif
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "startup"; Description: "{cm:TaskStartup}"; GroupDescription: "{cm:OptionsGroup}"
+Name: "linktitles"; Description: "{cm:TaskLinkTitles}"; GroupDescription: "{cm:OptionsGroup}"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb"
@@ -71,3 +84,24 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/f /im ClipNest.exe"; Flags: runhid
 [Registry]
 ; "Launch at startup" is written by the app itself; remove it together with the app.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "ClipNest"; Flags: uninsdeletevalue dontcreatekey
+
+[Code]
+// On a fresh install, store the choices above as the app's initial settings. An existing settings.json (upgrade or
+// reinstall) is left alone so the user's own settings win.
+function JsonBool(Value: Boolean): String;
+begin
+  if Value then Result := 'true' else Result := 'false';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Dir, Path: String;
+begin
+  if CurStep <> ssPostInstall then Exit;
+  Dir := ExpandConstant('{localappdata}\ClipNest');
+  Path := Dir + '\settings.json';
+  if FileExists(Path) then Exit;
+  ForceDirectories(Dir);
+  SaveStringToFile(Path, '{ "LaunchAtStartup": ' + JsonBool(WizardIsTaskSelected('startup')) +
+    ', "FetchLinkTitles": ' + JsonBool(WizardIsTaskSelected('linktitles')) + ' }', False);
+end;

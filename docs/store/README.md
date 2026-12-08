@@ -5,7 +5,8 @@
 > 本目录其他文件：
 > - [`listing-zh-CN.md`](listing-zh-CN.md) / [`listing-en-US.md`](listing-en-US.md)：商店页文案（逐字段可直接粘贴）
 > - [`certification-notes.md`](certification-notes.md)：给认证测试员的英文说明（粘贴到 “Notes for certification”）
-> - [`risks.md`](risks.md)：可能导致认证失败或在 MSIX 下失效的功能，以及建议的代码修改
+> - [`risks.md`](risks.md)：可能导致认证失败或在 MSIX 下失效的功能，以及每项的处理状态
+> - [`../../packaging/`](../../packaging)：MSIX 清单、包内图标、打包脚本（见第 4 节）
 >
 > 资料核对日期：2026-12-08。所有尺寸、字数限制、政策编号都已对照下方列出的 Microsoft Learn 页面（Store Policies 当前为 **7.20 版**，2026-10-22 生效）。标注 “**需实测**” 的地方是文档没有明确写、需要你在真机上验证的。
 
@@ -57,120 +58,42 @@
   - `Package/Properties/PublisherDisplayName`
 - [ ] 如需中文名（例如 “ClipNest 剪贴板”），也在这里预留，商店页 zh-CN 语言可以选用。
 
-## 3. 代码层面先改的东西（详见 `risks.md`）
+## 3. 代码层面的改动（已完成，详见 `risks.md` 的 “状态” 列与 “处理记录”）
 
-提交前必须处理，否则大概率认证失败或功能在 MSIX 下失效：
+- [x] 同一份二进制：`AppEnvironment.IsPackaged`（`src/ClipNest.Platform/AppEnvironment.cs`，P/Invoke `GetCurrentPackageFullName`，返回 `APPMODEL_ERROR_NO_PACKAGE (15700)` 即未打包）决定所有 Store 差异。
+- [x] AI 结果界面有 “反馈不当内容” 入口（政策 11.16）；设置 → AI 有 “撤回同意并清除密钥”（10.5.2）。
+- [x] Store 版隐藏 “以管理员身份运行” 并跳过全部计划任务逻辑。
+- [x] 开机启动：新装默认关，引导页由用户确认；Store 版用 `StartupTask`（`ClipNestStartup`），设置页显示 “已在任务管理器中禁用”。
+- [x] Store 版隐藏 “检查更新” / Releases 链接。
+- [x] Store 版数据放在 `ApplicationData.Current.LocalFolder`，首次运行可从 GitHub 版目录导入；检测到 GitHub 版的 Run 启动项时提示一次。
+- [x] Store 版自重启用 `AppInstance.Restart`。
 
-- [ ] AI 结果界面加 “举报不当内容” 入口（政策 11.16）。
-- [ ] Store 版隐藏 “以管理员身份运行”（计划任务 + 最高权限）。
-- [ ] 开机启动改用 `StartupTask` API，且只在用户明确同意后启用（10.2.8）。
-- [ ] Store 版隐藏 “检查更新” / GitHub Releases 下载链接。
-- [ ] 判断是否打包运行：建议加一个 `AppEnvironment.IsPackaged`（P/Invoke `GetCurrentPackageFullName`，返回 `APPMODEL_ERROR_NO_PACKAGE (15700)` 即未打包），所有 Store 差异都走这个运行时判断，同一份二进制可同时用于两种分发。
+## 4. MSIX 打包（`packaging/`）
 
-## 4. 创建 MSIX 打包
+不走单项目 MSIX（`WindowsPackageType` 仍为 `None`）：CI 先照常 `dotnet publish`（Native AOT），再把发布目录**原样**排成包目录并用 SDK 的 `makepri` / `makeappx` 打包。这样 GitHub 版和 Store 版是同一批二进制。
 
-项目已经有 `<EnableMsixTooling>true</EnableMsixTooling>`，当前 `<WindowsPackageType>None</WindowsPackageType>`（`src/ClipNest.App/ClipNest.App.csproj`）。
+### 4.1 文件
 
-### 4.1 需要新增的文件
+| 文件 | 作用 |
+|---|---|
+| [`packaging/Package.appxmanifest`](../../packaging/Package.appxmanifest) | 清单：`runFullTrust`、`windows.startupTask`（`ClipNestStartup`，`Enabled="false"`）、`windows.appExecutionAlias`（`clipnest.exe`）、MinVersion `10.0.17763.0`、语言 zh-CN / en-US。**`Identity/@Name`、`Identity/@Publisher`、`PublisherDisplayName` 是占位符**，需从 Partner Center 填入（见下） |
+| [`packaging/Assets/*.png`](../../packaging/Assets) | 包内图标（4.3 表中的 100/200/400% 与 Square44x44 的 targetsize / unplated / lightunplated），已提交 |
+| [`packaging/make-assets.py`](../../packaging/make-assets.py) | 由 `src/ClipNest.App/Assets/Logo.png` 生成上面的 PNG（超过 256 px 的尺寸改用 `tools/make-icon.py` 的矢量绘制，避免放大发糊）。改图标后运行 `python packaging/make-assets.py` 并提交 |
+| [`packaging/make-msix.ps1`](../../packaging/make-msix.ps1) | 发布目录 → 包目录（去掉 `.pdb`，图标放 `Assets\Store`，写入 `AppxManifest.xml` 并填入 `Version`=`x.y.z.0` 与架构）→ `makepri` 生成合并后的 `resources.pri`（图标的缩放变体 + `ClipNest.pri` 及 WinUI 自带的 `.pri`）→ `makeappx pack` 输出未签名的 `ClipNest-<ver>-<arch>.msix` |
 
-- [ ] `src/ClipNest.App/Package.appxmanifest`（模板见下）
-- [ ] `src/ClipNest.App/Assets/Store/*.png`（图标，见 4.3），Build Action = `Content`
-- [ ] csproj 里加一个只在打 Store 包时生效的条件，例如：
+**填写包标识**（Partner Center → Product management → Product identity），二选一：
 
-```xml
-<PropertyGroup Condition="'$(StoreBuild)' == 'true'">
-  <WindowsPackageType>MSIX</WindowsPackageType>
-  <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
-  <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled> <!-- Store 会重新签名 -->
-  <AppxBundle>Never</AppxBundle>                               <!-- 单项目 MSIX 不支持直接出 bundle，见 4.4 -->
-  <UapAppxPackageBuildMode>StoreUpload</UapAppxPackageBuildMode>
-</PropertyGroup>
-```
+1. 直接改 `packaging/Package.appxmanifest` 里三个 `PLACEHOLDER` 值并提交；或
+2. 在 GitHub 仓库 Settings → Secrets and variables → Actions → **Variables** 中添加 `STORE_IDENTITY_NAME`、`STORE_PUBLISHER`、`STORE_PUBLISHER_DISPLAY_NAME`，CI 会传给 `make-msix.ps1`（本地可用 `-IdentityName/-Publisher/-PublisherDisplayName` 参数）。
 
-> 单项目 MSIX 文档原文：命令行构建的关键是 `/p:GenerateAppxPackageOnBuild=true`；单项目 MSIX “doesn't currently support producing MSIX bundles”，需要另外用 MakeAppx 或 MSIX Bundler 合成 bundle。其余属性名是 MSBuild 打包工具的常用属性，**需实测**它们与 `PublishAot=true` 组合时的行为。
+占位符未替换时脚本会给出警告，包仍能生成，但 Partner Center 会因标识不符拒收。
 
-### 4.2 `Package.appxmanifest` 模板
+清单要点（与文档核对过）：
 
-```xml
-<?xml version="1.0" encoding="utf-8"?>
-<Package
-  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
-  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
-  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
-  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
-  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap3 desktop rescap">
-
-  <!-- Name / Publisher 从 Partner Center “Product identity” 复制；Version 第四段必须是 0 -->
-  <Identity Name="【Partner Center 的 Package/Identity/Name】"
-            Publisher="【Partner Center 的 Package/Identity/Publisher，CN=...】"
-            Version="1.4.0.0" />
-
-  <Properties>
-    <DisplayName>ClipNest</DisplayName>
-    <PublisherDisplayName>【Partner Center 的 PublisherDisplayName】</PublisherDisplayName>
-    <Logo>Assets\Store\StoreLogo.png</Logo>
-  </Properties>
-
-  <Dependencies>
-    <!-- 与现有 SupportedOSPlatformVersion 10.0.17763.0 一致；MaxVersionTested 填你实测过的最高版本 -->
-    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
-  </Dependencies>
-
-  <Resources>
-    <Resource Language="en-US" />
-    <Resource Language="zh-CN" />
-  </Resources>
-
-  <Applications>
-    <!-- 单项目 MSIX 也可以用 Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$" 由工具替换 -->
-    <Application Id="App" Executable="ClipNest.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements
-        DisplayName="ClipNest"
-        Description="Clipboard history, screenshots and a launcher for Windows"
-        BackgroundColor="transparent"
-        Square150x150Logo="Assets\Store\Square150x150Logo.png"
-        Square44x44Logo="Assets\Store\Square44x44Logo.png">
-        <uap:DefaultTile
-          Wide310x150Logo="Assets\Store\Wide310x150Logo.png"
-          Square71x71Logo="Assets\Store\Square71x71Logo.png"
-          Square310x310Logo="Assets\Store\Square310x310Logo.png" />
-        <uap:SplashScreen Image="Assets\Store\SplashScreen.png" />
-      </uap:VisualElements>
-
-      <Extensions>
-        <!-- 开机启动：Enabled="false"，用户在引导页/设置里打开开关时再调用 StartupTask.RequestEnableAsync()（10.2.8 用户同意） -->
-        <desktop:Extension Category="windows.startupTask"
-                           Executable="ClipNest.exe"
-                           EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="ClipNestStartup" Enabled="false" DisplayName="ClipNest" />
-        </desktop:Extension>
-
-        <!-- 可选：让 `clipnest --toggle` 在命令行 / AutoHotkey 里可用（打包后 exe 在 WindowsApps，用户拿不到路径） -->
-        <uap3:Extension Category="windows.appExecutionAlias"
-                        Executable="ClipNest.exe"
-                        EntryPoint="Windows.FullTrustApplication">
-          <uap3:AppExecutionAlias>
-            <desktop:ExecutionAlias Alias="clipnest.exe" />
-          </uap3:AppExecutionAlias>
-        </uap3:Extension>
-      </Extensions>
-    </Application>
-  </Applications>
-
-  <Capabilities>
-    <!-- 全信任桌面应用必须声明；不需要 internetClient（全信任进程不在 AppContainer 里） -->
-    <rescap:Capability Name="runFullTrust" />
-  </Capabilities>
-</Package>
-```
-
-要点：
-
-- [ ] **不要**声明 `allowElevation`（文档：Store 提交时 “subject to approval under strict criteria”）和 `unvirtualizedResources`（文档：“not intended to be used for other scenarios”）。
-- [ ] `windows.startupTask` 文档要点（原文要点）：用户至少要启动一次应用，任务才会注册；用户可以在任务管理器 “启动” 页禁用；**用户禁用后，应用无法用代码重新启用**。由启动任务拉起时**不会带 `--autostart` 参数**，需要用 `AppInstance.GetCurrent().GetActivatedEventArgs().Kind == ExtendedActivationKind.StartupTask` 判断静默启动。
-- [ ] Version 取自 `Directory.Build.props` 的 `<Version>1.4.0</Version>` → `1.4.0.0`。文档原文：第四段 “reserved for Store use and must be left as 0”；第一段不能为 0；每段 0–65535。顺便注意 `InformationalVersion` 现在还是 `1.0.0`，与 `Version` 不一致，关于页如果显示的是它会让测试员困惑。
-- [ ] Windows App SDK：当前 CI 用 `WindowsAppSDKSelfContained=true`。MSIX 可以继续自包含（包大一些，行为与现在一致），也可以改成依赖框架包（Store 会自动安装 `Microsoft.WindowsAppRuntime`）。**建议先保持自包含**，少一个变量；**需实测** Native AOT + 自包含 + MSIX 能正常启动。
+- 启动任务和执行别名的写法取自 *desktop-to-uwp-extensions* 与 `StartupTask` 类文档：桌面应用用 `desktop:` 命名空间；“If RequestEnableAsync is called from a packaged desktop app, no user-consent dialog is shown”，所以只在用户在引导页/设置里同意后才调用；用户在任务管理器禁用后，应用无法用代码重新启用。
+- **不要**声明 `allowElevation`、`unvirtualizedResources`。
+- Version 第四段必须为 0，由脚本从 `Directory.Build.props` 的 `<Version>` 生成。
+- XML 注释里不能出现两个连字符（`--`），否则 PowerShell 读取清单会失败。
 
 ### 4.3 包内图标（Visual Assets）
 
@@ -195,7 +118,7 @@
 > 文档原文：不提供 `targetsize-*_altform-unplated`，图标会 “scale to a smaller size and will get an undesirable backplate” —— 任务栏和开始菜单上会出现难看的底板。
 > 文档建议至少提供 100% / 200% / 400% 三档，其余缩放 Windows 会就近选择。
 
-- [ ] 现有 `src/ClipNest.App/Assets/Logo.png` 只有 **256×256**，不够 400% 档（最大要 1240 px）。`tools/make-icon.py` 是矢量化绘制的，建议扩展它直接输出上面整套 PNG（squircle 背景版用于磁贴，透明无底板版用于 `altform-unplated`）。
+- [x] 已生成：`packaging/Assets/`（`packaging/make-assets.py`）。未提供 125%/150% 档和 SplashScreen（桌面全信任应用用不到），Windows 会就近选择。
 - [ ] 跑一次 WACK，它会检查缺失/尺寸不对的图片（±1 px 容差）。
 
 ### 4.4 商店页图片（在 Partner Center 上传，不进包）
@@ -214,35 +137,30 @@
 
 - [ ] `docs/images/*.webp` 中只有 `preview.webp`（1600×953）以及工作区新增的 `capture.webp`、`launcher.webp` 尺寸达标，其余 8 张都小于 1366×768（如 hero 图 1600×579 高度不够），而且都是 WebP，商店只收 PNG。建议**全部按 1920×1080 重新截**。截图计划见 `listing-zh-CN.md` 第 9 节。
 
-### 4.5 打包命令与 bundle
+### 4.5 本地打包
 
-本地（Developer PowerShell）大致流程，**需实测**：
+需要 Windows SDK（`makeappx.exe` / `makepri.exe` 在 `C:\Program Files (x86)\Windows Kits\10\bin\<版本>\x64\`）。
 
 ```powershell
-# 每个架构各出一个 .msix
-foreach ($a in @(@{rid='win-x64';plat='x64'}, @{rid='win-arm64';plat='ARM64'})) {
-  dotnet publish src/ClipNest.App/ClipNest.App.csproj -c Release -r $a.rid -p:Platform=$($a.plat) `
-    -p:StoreBuild=true -p:WindowsAppSDKSelfContained=true -p:SelfContained=true -p:PublishAot=true `
-    -p:AppxPackageDir="$PWD\dist\store\"
-}
-# 合成 bundle（makeappx 在 Windows SDK 的 bin\<版本>\x64 下）
-New-Item -ItemType Directory dist\store\bundle -Force | Out-Null
-Get-ChildItem dist\store -Recurse -Filter *.msix | Copy-Item -Destination dist\store\bundle
-makeappx bundle /d dist\store\bundle /p dist\store\ClipNest_1.4.0.0.msixbundle
+dotnet publish src/ClipNest.App/ClipNest.App.csproj -c Release -r win-x64 -p:Platform=x64 `
+  -p:WindowsAppSDKSelfContained=true -p:SelfContained=true -p:PublishAot=true -o publish/win-x64
+./packaging/make-msix.ps1 -PublishDir publish/win-x64 -Arch x64 -OutDir dist/store
+# arm64 同理（-r win-arm64 -p:Platform=ARM64，-Arch arm64），然后合成 bundle：
+makeappx bundle /d dist/store /p dist/ClipNest-1.4.0.msixbundle /bv 1.4.0.0 /o
 ```
 
-可以上传 `.msix`（每架构一个）、`.msixbundle` 或 `.msixupload`。文档建议 “App bundles should be generated whenever possible”。`.msixupload` 额外带 `.appxsym` 符号，Partner Center 才能显示崩溃分析；Native AOT 的符号能否被利用**需实测**。
+命令语法核对自 *Create an app package with the MakeAppx.exe tool*（`pack /d /p /o`、`bundle /d /p /bv`）与 *MakePri.exe configuration file*（`PRI` 索引器合并已有 `.pri`）。可以上传 `.msixbundle` 或每架构一个 `.msix`；文档建议 “App bundles should be generated whenever possible”。MakeAppx 不生成 `.msixupload`（不含 `.appxsym` 符号，Partner Center 的崩溃分析会缺符号，对 Native AOT 影响**需实测**）。
 
-## 5. CI 中构建（`.github/workflows/ci.yml`）
+已在本机验证（2026-12-08，Windows SDK 10.0.26100）：ReadyToRun 发布（本机 AOT 链接环境不可用，CI 用 AOT）→ `make-msix.ps1` 生成 `ClipNest-1.4.0-x64.msix`（约 40 MB，makeappx 清单校验通过）→ `makeappx bundle` 成功；`makepri dump` 确认 `resources.pri` 含图标各变体及 `App.xbf` 等 XAML 资源。**未安装、未运行**该包（需要签名 + 开发者模式），也未跑 WACK。
 
-建议新增一个独立 job（不要动现有 Inno/WiX/zip 流程）：
+## 5. CI 中构建（`.github/workflows/ci.yml`，已加）
 
-- [ ] 触发：tag / `workflow_dispatch`，matrix 与现有一致（`win-x64` / `win-arm64`）。
-- [ ] 步骤：checkout → setup-dotnet → `dotnet publish ... -p:StoreBuild=true`（同 4.5）→ 用 makeappx 合 bundle（或 GitHub Marketplace 的 *MSIX Bundler* action，单项目 MSIX 文档里推荐过）→ `actions/upload-artifact` 上传 `.msixbundle`。
-- [ ] **不需要签名**：文档原文 “The Microsoft Store will automatically re-sign your MSIX/AppX packages with a Microsoft certificate”，不需要买证书，也不要把 SignPath 用在 MSIX 上。
-- [ ] 版本号：从 `Directory.Build.props` 读 `<Version>` 后补 `.0`，写进 manifest 的 `Identity/@Version`（可以 `-p:AppxPackageVersion` 或构建前用 PowerShell 改 XML）。
-- [ ] 可选（以后）：用 Microsoft Store Developer CLI（`msstore`）或 Submission API 自动提交。第一次提交建议手工在 Partner Center 完成。
-- [ ] 加一步冒烟测试：`Add-AppxPackage` 安装未签名包需要开发者模式 + 自签名证书，CI 上不方便；改为在 CI 里跑 WACK 命令行（见下一节），手工在真机上做安装测试。
+- `publish` job（`win-x64` / `win-arm64`）在 AOT 发布和安装包之后多一步 **Store package (.msix)**：运行 `packaging/make-msix.ps1`，上传 artifact `msix-win-x64` / `msix-win-arm64`。
+- `store-bundle` job：下载两个 `.msix`，`makeappx bundle` 合成 `ClipNest-<ver>.msixbundle`，与两个 `.msix` 一起上传为 artifact **`ClipNest-store`**。每次推送 / PR / tag 都会生成，不附加到 GitHub Release。
+- **不签名**：文档原文 “The Microsoft Store will automatically re-sign your MSIX/AppX packages with a Microsoft certificate”。SignPath 只用于 GitHub 版的 exe / 安装包。
+- 提交时下载 `ClipNest-store` artifact，在 Partner Center → Packages 上传 `.msixbundle`。
+- 可选（以后）：用 Microsoft Store Developer CLI（`msstore`）或 Submission API 自动提交。
+- CI 不安装、不运行 MSIX（安装未签名包需要开发者模式 + 自签名证书），请按第 6 节在真机上测试。
 
 ## 6. 用 WACK 自测
 
@@ -256,10 +174,13 @@ appcert.exe test -appxpackagepath D:\path\ClipNest_1.4.0.0.msixbundle -reportout
 
 - [ ] 文档提示：WACK 必须在**活动用户会话**中运行（不能在 Session 0 / 服务里直接跑）；性能阈值以低配电脑为准。
 - [ ] 真机安装测试清单（MSIX 版本特有）：
-  - [ ] 首次启动出现引导页；关闭引导页（含点 X）后**没有**自动开启开机启动。
+  - [ ] 首次启动出现引导页；点 X 关闭后**没有**开启开机启动；勾选后点 “开始使用” 才开启。
   - [ ] 设置里开机启动开关 ↔ 任务管理器 “启动” 页状态一致；在任务管理器禁用后，设置页显示为已被用户禁用。
   - [ ] 重启电脑后静默启动（不弹面板）。
-  - [ ] 数据目录：确认实际写到哪里（`%LocalAppData%\Packages\<PFN>\LocalCache\Local\ClipNest` 还是真实的 `%LocalAppData%\ClipNest`），以及卸载后是否被清掉（见 `risks.md` R6）。
+  - [ ] 数据目录应为 `%LocalAppData%\Packages\<PFN>\LocalState`（设置 → 关于 → 数据文件夹），卸载后被清掉；装有 GitHub 版数据时首次启动弹出导入确认，导入后旧目录不变（见 `risks.md` R6）。
+  - [ ] 装有 GitHub 版（有 HKCU Run 项）时只提示一次建议卸载（R18）。
+  - [ ] AI 回答、AI 翻译贴图菜单、启动器 AI 回答、设置 → AI 页都有 “反馈不当内容”；“撤回同意并清除密钥” 可用。
+  - [ ] 命令行 `clipnest --toggle`（执行别名）可用。
   - [ ] “重启 ClipNest”、“导入备份后重启”能正常拉起。
   - [ ] 启动器打开的程序、`dopusrt.exe`、`schtasks.exe` 等子进程是否处在包的虚拟化环境里（见 `risks.md` R13）。
   - [ ] Win+V 接管、双击 Ctrl、Paste Stack、截图、贴图、文件对话框跳转、Everything 搜索全部可用。
@@ -331,5 +252,5 @@ appcert.exe test -appxpackagepath D:\path\ClipNest_1.4.0.0.msixbundle -reportout
 
 - [ ] README / 官网的 “Microsoft Store（即将上架）” 换成商店链接（Partner Center → Product identity 里有 Store link 和 `ms-windows-store://pdp/?productid=...`）。
 - [ ] README FAQ 里 “在管理员窗口里粘贴不了 → 开启以管理员身份运行” 要注明 “仅 GitHub 安装版”。
-- [ ] 从 GitHub 版迁移到 Store 版的用户：提示先在旧版 **设置 → 隐私 → 备份 → 导出**，卸载旧版（否则旧版的 HKCU Run 启动项还会在开机时启动旧版），再在 Store 版里导入。见 `risks.md` R6、R18。
+- [ ] 从 GitHub 版迁移到 Store 版的用户：Store 版首次启动会提出复制旧数据，并在检测到旧版启动项时提示卸载旧版（否则旧版的 HKCU Run 启动项还会在开机时启动旧版）。README 里写明这一点。见 `risks.md` R6、R18。
 - [ ] 每次更新：Version 第三段递增（第四段保持 0），填 “What's new”，如果改动影响 AI/联网/隐私，同步更新隐私政策（10.5.1 “must be kept up-to-date”）。

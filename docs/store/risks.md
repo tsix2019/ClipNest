@@ -1,6 +1,8 @@
 # 上架风险清单：可能导致认证失败或在 MSIX 下失效的功能
 
-> 本文只给出建议，代码由你自己改。行号基于当前 worktree（`HEAD` = `f0d2d80`），改动后会漂移。
+> 行号基于写作时的 `HEAD` = `f0d2d80`，代码改动后会漂移。“状态” 列与文末 “处理记录” 一节对应当前代码（分支 `feat/store-ready`）。
+>
+> 状态含义：**已修复** = 代码已改；**保留并说明** = 有意保留，靠默认值、设置说明、隐私政策或认证备注说明；**需在 Partner Center 操作** = 不涉及代码，提交时手工处理。
 >
 > 政策编号与原文出自 **Microsoft Store Policies 7.20**（2026-09-15 发布，2026-10-22 生效）：https://learn.microsoft.com/en-us/windows/apps/publish/store-policies
 > MSIX 行为出自：https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes 、https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/desktop-to-uwp-extensions 、https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/app-capability-declarations
@@ -23,29 +25,29 @@
 
 ## 总表（按优先级排序）
 
-| # | 风险 | 等级 | 主要代码位置 | 政策 | 一句话建议 |
-|---|---|---|---|---|---|
-| R1 | AI 结果没有 “举报不当内容” 入口 | 🔴 必改 | `src/ClipNest.App/Views/AiChatWindow.cs:333`、`src/ClipNest.App/Ai/AiService.cs:83` | 11.16 | AI 回答旁加 “反馈不当内容” 链接 |
-| R2 | “以管理员身份运行”：计划任务最高权限 + runas | 🔴 必改 | `src/ClipNest.Platform/AdminLaunch.cs:15-135`、`src/ClipNest.App/AppHost.cs:365,374-431`、`src/ClipNest.App/Program.cs:45-83` | 10.2、10.2.8 | Store 版彻底隐藏并跳过 |
-| R3 | 开机启动写 HKCU Run，默认开启，首次启动即写入 | 🔴 必改 | `src/ClipNest.Platform/SystemServices.cs:8-26`、`src/ClipNest.Core/Settings/AppSettings.cs:14`、`src/ClipNest.App/AppHost.cs:188`、`src/ClipNest.App/Views/OnboardingWindow.cs:59,80-91` | 10.2.8 | 改用 `StartupTask`，默认关，用户勾选后才启用 |
-| R4 | GitHub 检查更新 / 下载链接 | 🟠 高 | `src/ClipNest.Platform/UpdateChecker.cs:12-26`、`src/ClipNest.App/Views/SettingsWindow.xaml:386`、`SettingsWindow.xaml.cs:1449-1482` | 10.1.1、10.2.2（精神） | Store 版隐藏 “检查更新” |
-| R5 | 默认开启的 “获取链接标题”：自动访问任意 URL；隐私政策描述与代码不完全一致 | 🟠 高 | `src/ClipNest.Core/Settings/AppSettings.cs:21`、`src/ClipNest.App/Services/Enricher.cs:32,80`、`src/ClipNest.Platform/LinkTitleFetcher.cs:28,34` | 10.5.1、10.5.2 | 默认关或首启告知；修正 UA 或隐私政策措辞；跳过内网地址 |
-| R6 | 数据目录在 MSIX 下被虚拟化；与 GitHub 版共存时状态混杂；“卸载即删除” 的说法可能不成立 | 🟠 高 | `src/ClipNest.App/AppHost.cs:53-56` | 10.2.7、10.5.1 | 打包时显式使用 `ApplicationData.Current.LocalFolder`，提供从旧目录导入 |
-| R7 | Win+V 接管（低级键盘钩子 + 注入 VK 0xFF） | 🟡 中 | `src/ClipNest.Platform/WinVHook.cs:11-45`、`LowLevelKeyboardHook.cs:82`、`src/ClipNest.App/AppHost.cs:348-351`、`AppSettings.cs:27` | 10.2.8 | 已是默认关 + 用户开启，保留；在认证备注和设置说明里讲清楚 |
-| R8 | 双击 Ctrl / Paste Stack 的全局键盘钩子默认开启 | 🟡 中 | `src/ClipNest.Platform/DoubleCtrlHook.cs:8`、`KeyboardHook.cs:23`、`AppSettings.cs:121` | 10.2.8、10.5.1 | 已在隐私政策披露；认证备注说明用途；引导页提一句 |
-| R9 | 文件对话框跳转默认开启，向其他程序的对话框写文本并发送 IDOK | 🟡 中 | `src/ClipNest.Platform/Shell/FileDialogNavigator.cs:22-40`、`src/ClipNest.App/Launcher/DialogJumpService.cs:14`、`AppSettings.cs:154` | 10.2.8 | 引导页告知或 Store 版默认关 |
-| R10 | `HideFromCapture` 默认开启，测试员截图看不到窗口 | 🟡 中 | `src/ClipNest.Core/Settings/AppSettings.cs:104`、`src/ClipNest.Platform/SystemServices.cs:184-185` | 10.3 | 保留默认，但在认证备注里说明（已写） |
-| R11 | AI 同意只能 “换地址” 才失效，没有显式撤回；AI 需 API Key | 🟡 中 | `src/ClipNest.App/Ai/AiService.cs:59-67`、`src/ClipNest.App/Views/SettingsWindow.xaml.cs:1158` | 10.5.2、10.8.3 | 加 “撤回 AI 同意/清除密钥” 按钮；商店文案写明可选 |
-| R12 | 启动器：以管理员身份运行程序、自定义命令（可带 `{clipboard}`）、关机/重启等系统命令 | 🟢 低 | `src/ClipNest.Platform/Shell/ShellLauncher.cs:11-32`、`src/ClipNest.App/Launcher/LauncherAction.cs:51`、`Sources/AppSource.cs:94`、`Sources/CustomCommandSource.cs`、`src/ClipNest.Platform/Shell/SystemCommands.cs:8-51`、`Sources/CommandSource.cs:31-36` | 10.2 | 保留；Sleep 也加确认；自定义命令保存时显示将执行的程序 |
-| R13 | 打包后子进程（重启自身、启动器启动的程序、`dopusrt.exe`、`shutdown.exe`）是否处于包的虚拟化环境 | 🟡 需实测 | `src/ClipNest.App/AppHost.cs:1025-1029`、`ShellLauncher.cs:15`、`src/ClipNest.Platform/Shell/DirectoryOpus.cs:24-30` | 技术 | 自重启改用 `AppInstance.Restart`；实测启动器拉起的程序写 AppData 是否被重定向 |
-| R14 | `--toggle` 命令行、`ExePath` 在 WindowsApps 下不可直接使用 | 🟢 低 | `src/ClipNest.App/Program.cs:52,69,80`、`src/ClipNest.App/AppHost.cs:113` | 技术 | 加 `AppExecutionAlias`（manifest 模板已含） |
-| R15 | Everything / Directory Opus 本机集成 | 🟢 低 | `src/ClipNest.Platform/Files/EverythingClient.cs:27,111`、`DirectoryOpus.cs:10-40` | 10.2.4、10.5.1 | 无需改；描述里写为可选（已写） |
-| R16 | 粘贴注入：`SendInput`、`AttachThreadInput`、`SetForegroundWindow` | 🟢 低 | `src/ClipNest.Platform/PasteInjector.cs:112-120,152-204`、`SystemServices.cs:116-132` | 10.2.8 | 公开 API、用户触发，保留；认证备注已说明 |
-| R17 | 赞助链接 | 🟢 低（当前应用内没有） | 无（`grep` 应用代码未发现赞助入口，仅 README/官网） | 10.8.2 | 保持应用内不放；以后若加，只能是外链且不解锁任何功能 |
-| R18 | GitHub 版与 Store 版共存：同名互斥锁、旧版 Run 项开机启动旧版 | 🟡 中 | `src/ClipNest.App/Program.cs:32-38,65-70`、`SystemServices.cs:43` | 10.2.7（体验） | Store 版检测到旧版 Run 项时提示迁移 |
-| R19 | 版本号与清单元数据 | 🟢 低 | `Directory.Build.props:6-7` | 包要求 | 第四段必须为 0；`InformationalVersion` 与 `Version` 对齐 |
-| R20 | 本机剪贴板数据库未加密 | 🟢 低 | `src/ClipNest.Data/ClipDatabase.cs` | 10.5.4 | 一般可接受；可选：在隐私政策说明依赖 Windows 账户隔离 |
-| R21 | OneDrive 自动备份声明与 “数据只在本机” 冲突 | 🟢 低 | Partner Center 产品声明 | 10.5.1 | 取消勾选 “Windows can include this product's data in automatic backups to OneDrive” |
+| # | 状态 | 风险 | 等级 | 主要代码位置 | 政策 | 一句话建议 |
+|---|---|---|---|---|---|---|
+| R1 | 已修复 | AI 结果没有 “举报不当内容” 入口 | 🔴 必改 | `src/ClipNest.App/Views/AiChatWindow.cs:333`、`src/ClipNest.App/Ai/AiService.cs:83` | 11.16 | AI 回答旁加 “反馈不当内容” 链接 |
+| R2 | 已修复 | “以管理员身份运行”：计划任务最高权限 + runas | 🔴 必改 | `src/ClipNest.Platform/AdminLaunch.cs:15-135`、`src/ClipNest.App/AppHost.cs:365,374-431`、`src/ClipNest.App/Program.cs:45-83` | 10.2、10.2.8 | Store 版彻底隐藏并跳过 |
+| R3 | 已修复 | 开机启动写 HKCU Run，默认开启，首次启动即写入 | 🔴 必改 | `src/ClipNest.Platform/SystemServices.cs:8-26`、`src/ClipNest.Core/Settings/AppSettings.cs:14`、`src/ClipNest.App/AppHost.cs:188`、`src/ClipNest.App/Views/OnboardingWindow.cs:59,80-91` | 10.2.8 | 改用 `StartupTask`，默认关，用户勾选后才启用 |
+| R4 | 已修复 | GitHub 检查更新 / 下载链接 | 🟠 高 | `src/ClipNest.Platform/UpdateChecker.cs:12-26`、`src/ClipNest.App/Views/SettingsWindow.xaml:386`、`SettingsWindow.xaml.cs:1449-1482` | 10.1.1、10.2.2（精神） | Store 版隐藏 “检查更新” |
+| R5 | 已修复 | 默认开启的 “获取链接标题”：自动访问任意 URL；隐私政策描述与代码不完全一致 | 🟠 高 | `src/ClipNest.Core/Settings/AppSettings.cs:21`、`src/ClipNest.App/Services/Enricher.cs:32,80`、`src/ClipNest.Platform/LinkTitleFetcher.cs:28,34` | 10.5.1、10.5.2 | 默认关或首启告知；修正 UA 或隐私政策措辞；跳过内网地址 |
+| R6 | 已修复 | 数据目录在 MSIX 下被虚拟化；与 GitHub 版共存时状态混杂；“卸载即删除” 的说法可能不成立 | 🟠 高 | `src/ClipNest.App/AppHost.cs:53-56` | 10.2.7、10.5.1 | 打包时显式使用 `ApplicationData.Current.LocalFolder`，提供从旧目录导入 |
+| R7 | 保留并说明 | Win+V 接管（低级键盘钩子 + 注入 VK 0xFF） | 🟡 中 | `src/ClipNest.Platform/WinVHook.cs:11-45`、`LowLevelKeyboardHook.cs:82`、`src/ClipNest.App/AppHost.cs:348-351`、`AppSettings.cs:27` | 10.2.8 | 已是默认关 + 用户开启，保留；在认证备注和设置说明里讲清楚 |
+| R8 | 保留并说明 | 双击 Ctrl / Paste Stack 的全局键盘钩子默认开启 | 🟡 中 | `src/ClipNest.Platform/DoubleCtrlHook.cs:8`、`KeyboardHook.cs:23`、`AppSettings.cs:121` | 10.2.8、10.5.1 | 已在隐私政策披露；认证备注说明用途；引导页提一句 |
+| R9 | 保留并说明 | 文件对话框跳转默认开启，向其他程序的对话框写文本并发送 IDOK | 🟡 中 | `src/ClipNest.Platform/Shell/FileDialogNavigator.cs:22-40`、`src/ClipNest.App/Launcher/DialogJumpService.cs:14`、`AppSettings.cs:154` | 10.2.8 | 引导页告知或 Store 版默认关 |
+| R10 | 保留并说明 | `HideFromCapture` 默认开启，测试员截图看不到窗口 | 🟡 中 | `src/ClipNest.Core/Settings/AppSettings.cs:104`、`src/ClipNest.Platform/SystemServices.cs:184-185` | 10.3 | 保留默认，但在认证备注里说明（已写） |
+| R11 | 已修复 | AI 同意只能 “换地址” 才失效，没有显式撤回；AI 需 API Key | 🟡 中 | `src/ClipNest.App/Ai/AiService.cs:59-67`、`src/ClipNest.App/Views/SettingsWindow.xaml.cs:1158` | 10.5.2、10.8.3 | 加 “撤回 AI 同意/清除密钥” 按钮；商店文案写明可选 |
+| R12 | 保留并说明 | 启动器：以管理员身份运行程序、自定义命令（可带 `{clipboard}`）、关机/重启等系统命令 | 🟢 低 | `src/ClipNest.Platform/Shell/ShellLauncher.cs:11-32`、`src/ClipNest.App/Launcher/LauncherAction.cs:51`、`Sources/AppSource.cs:94`、`Sources/CustomCommandSource.cs`、`src/ClipNest.Platform/Shell/SystemCommands.cs:8-51`、`Sources/CommandSource.cs:31-36` | 10.2 | 保留；Sleep 也加确认；自定义命令保存时显示将执行的程序 |
+| R13 | 已修复 | 打包后子进程（重启自身、启动器启动的程序、`dopusrt.exe`、`shutdown.exe`）是否处于包的虚拟化环境 | 🟡 需实测 | `src/ClipNest.App/AppHost.cs:1025-1029`、`ShellLauncher.cs:15`、`src/ClipNest.Platform/Shell/DirectoryOpus.cs:24-30` | 技术 | 自重启改用 `AppInstance.Restart`；实测启动器拉起的程序写 AppData 是否被重定向 |
+| R14 | 已修复 | `--toggle` 命令行、`ExePath` 在 WindowsApps 下不可直接使用 | 🟢 低 | `src/ClipNest.App/Program.cs:52,69,80`、`src/ClipNest.App/AppHost.cs:113` | 技术 | 加 `AppExecutionAlias`（manifest 模板已含） |
+| R15 | 保留并说明 | Everything / Directory Opus 本机集成 | 🟢 低 | `src/ClipNest.Platform/Files/EverythingClient.cs:27,111`、`DirectoryOpus.cs:10-40` | 10.2.4、10.5.1 | 无需改；描述里写为可选（已写） |
+| R16 | 保留并说明 | 粘贴注入：`SendInput`、`AttachThreadInput`、`SetForegroundWindow` | 🟢 低 | `src/ClipNest.Platform/PasteInjector.cs:112-120,152-204`、`SystemServices.cs:116-132` | 10.2.8 | 公开 API、用户触发，保留；认证备注已说明 |
+| R17 | 保留并说明 | 赞助链接 | 🟢 低（当前应用内没有） | 无（`grep` 应用代码未发现赞助入口，仅 README/官网） | 10.8.2 | 保持应用内不放；以后若加，只能是外链且不解锁任何功能 |
+| R18 | 已修复 | GitHub 版与 Store 版共存：同名互斥锁、旧版 Run 项开机启动旧版 | 🟡 中 | `src/ClipNest.App/Program.cs:32-38,65-70`、`SystemServices.cs:43` | 10.2.7（体验） | Store 版检测到旧版 Run 项时提示迁移 |
+| R19 | 已修复 | 版本号与清单元数据 | 🟢 低 | `Directory.Build.props:6-7` | 包要求 | 第四段必须为 0；`InformationalVersion` 与 `Version` 对齐 |
+| R20 | 保留并说明 | 本机剪贴板数据库未加密 | 🟢 低 | `src/ClipNest.Data/ClipDatabase.cs` | 10.5.4 | 一般可接受；可选：在隐私政策说明依赖 Windows 账户隔离 |
+| R21 | 需在 Partner Center 操作 | OneDrive 自动备份声明与 “数据只在本机” 冲突 | 🟢 低 | Partner Center 产品声明 | 10.5.1 | 取消勾选 “Windows can include this product's data in automatic backups to OneDrive” |
 
 ---
 
@@ -233,3 +235,24 @@
 - **应用数据以外的写入**：截图保存到用户选择的文件夹或 `Pictures\ClipNest`（`AppSettings.cs:37`，用户可见、用户主动）；`%TEMP%` 临时文件用完即删（`AdminLaunch.cs:29-43`、`DirectoryOpus.cs:27-40`）；备份 zip 由用户选择保存位置。
 - **开发者工具**：`src/ClipNest.App/DevTools.cs` 只在设置了环境变量 `CLIPNEST_SNAPSHOT` / demo 变量时运行（`AppHost.cs:253-255`），普通用户不会触发。
 - **驱动 / 服务**：无（10.2.4 第二段不适用）。
+
+---
+
+## 处理记录（`feat/store-ready`）
+
+所有 Store 差异都由运行时判断 `AppEnvironment.IsPackaged`（`src/ClipNest.Platform/AppEnvironment.cs`，`GetCurrentPackageFullName` 返回 `APPMODEL_ERROR_NO_PACKAGE` 即未打包）决定，GitHub 版与 Store 版使用同一份二进制。
+
+| # | 做了什么 | 位置 |
+|---|---|---|
+| R1 | AI 对话窗口每条回答下、启动器 AI 回答下、AI 翻译过的贴图右键菜单、设置 → AI 页都有 “反馈不当内容”，打开 `issues/new?labels=ai-content&title=...`，不附带任何内容 | `Core/ContentReport.cs`、`AppHost.ReportAiContent`、`AiChatWindow.cs`、`LauncherWindow.cs`、`AiService.cs`（一行菜单项）、`PinManager.PinMenuExtensions` |
+| R2 | 打包时 `CanRunAsAdmin == false`：设置页整行隐藏，`Program.Main` 不再 `schtasks /Run` 或交给提权副本，`SyncStartupRegistration` 不建/删任务，`SetRunAsAdmin` 直接返回；旧 `settings.json` 里的 `RunAsAdmin=true` 被忽略 | `AppHost.cs`、`Program.cs`、`SettingsWindow.xaml(.cs)` |
+| R3 | `LaunchAtStartup` 新装默认 **false**（已有 settings.json 保持原值）。引导页改为两个复选框：“登录 Windows 时自动启动”（新装默认勾选；Inno 安装器写入的值会原样预选）和 “获取链接标题”（附一句说明）；点 “开始使用” 才应用；点 X 关闭保留已存的值（新装即为关）。`OnboardingDone == false` 时启动不做任何启动项注册。打包时改用 `StartupTask`（`ClipNestStartup`，清单里 `Enabled="false"`），设置页显示 “已在任务管理器中禁用” / “由组策略控制”；由启动任务拉起时按 `ExtendedActivationKind.StartupTask` 判断为静默启动 | `Core/Settings/FirstRun.cs`、`OnboardingWindow.cs`、`PackagedStartup`（`SystemServices.cs`）、`App.xaml.cs`、`AppHost.cs` |
+| R4 | 打包时隐藏 “检查更新” 整行（含 Releases 链接）；“GitHub” 源码链接保留 | `SettingsWindow.xaml.cs` |
+| R5 | 仍默认开，但同意在引导页完成，引导完成前不联网取标题；跳过 localhost、回环/私有/链路本地/CGNAT/ULA/组播地址、不带点的主机名和 `.local/.localhost/.internal/.lan/.home.arpa/.intranet/.corp/.localdomain`；重定向逐跳检查；域名解析到内网地址也跳过；UA 版本号改为真实版本；隐私政策补充 “不访问本机/局域网/内网地址” | `LinkTitleFetcher.IsPublicHost/IsPublicAddress`、`Enricher.cs`、`site/privacy.html` |
+| R6 | 打包时数据目录 = `ApplicationData.Current.LocalFolder`（`CLIPNEST_DATA` 仍优先）。首次运行若真实 `%LocalAppData%\ClipNest` 有数据而自己的目录为空，弹确认框一次性复制（先复制到临时子目录再移入，跳过 logs，不修改、不删除旧目录）；拒绝后写入默认 settings.json，不再询问 | `AppHost.OfferLegacyImport`、`Data/DataFolderImport.cs`、`Program.cs` |
+| R11 | 设置 → AI 页 “撤回同意并清除密钥”：`AiConsent=false`、删除保存的（DPAPI 加密）Key | `SettingsWindow.xaml(.cs)` |
+| R13 | 打包时自重启用 `AppInstance.Restart("--restart-after <pid>")`。启动器拉起的程序、`dopusrt.exe` 是否被包环境虚拟化**仍需真机实测**（见上文 R13 建议 2、3） | `AppHost.Restart` |
+| R14 | 清单含 `windows.appExecutionAlias`（`clipnest.exe`） | `packaging/Package.appxmanifest` |
+| R18 | 打包时若真实 HKCU Run 下有 `ClipNest` 值，弹一次说明建议卸载 GitHub 版（`LegacyInstallNoticeShown` 记住已提示），不修改该值 | `AppHost.NoticeLegacyInstall` |
+| R19 | `InformationalVersion` 跟随 `Version`（且不附加提交哈希）；打包脚本由 `Version` 生成 `x.y.z.0` | `Directory.Build.props`、`packaging/make-msix.ps1` |
+| R21 | 无代码改动：提交时在 Product declarations 取消勾选 OneDrive 自动备份 | Partner Center |

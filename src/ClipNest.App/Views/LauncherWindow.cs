@@ -144,7 +144,7 @@ public sealed partial class LauncherWindow : Window
         Grid.SetRow(_footer, 3);
         root.Children.Add(_footer);
         Content = root;
-        ThemeManager.Register(this);
+        ThemeManager.RegisterPopup(this);
 
         _confirmTimer = host.UI.CreateTimer();
         _confirmTimer.Interval = TimeSpan.FromMilliseconds(3000);

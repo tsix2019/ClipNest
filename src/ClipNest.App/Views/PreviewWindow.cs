@@ -57,7 +57,7 @@ public sealed partial class PreviewWindow : Window
         Grid.SetRow(_content, 1);
         root.Children.Add(_content);
         Content = root;
-        ThemeManager.Register(this);
+        ThemeManager.RegisterPopup(this);
     }
 
     public static bool IsOpen => _current is not null;

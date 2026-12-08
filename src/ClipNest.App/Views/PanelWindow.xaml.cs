@@ -68,7 +68,7 @@ public sealed partial class PanelWindow : Window
         InitializeComponent();
         _hwnd = WindowNative.GetWindowHandle(this);
         ConfigureWindow();
-        ThemeManager.Register(this);
+        ThemeManager.RegisterPopup(this);
 
         var ui = DispatcherQueue;
         _searchDebounce = ui.CreateTimer();

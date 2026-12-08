@@ -15,10 +15,10 @@
 ## 1. 产品名称（Product name）
 
 ```
-ClipNest
+ClipNest+
 ```
 
-（从已预留名称中选择。如另外预留了中文名，也可在这里选用。）
+（“ClipNest” 已被他人预留，本产品预留的是 “ClipNest+”，商店 ID 9P7LZ8NSX45F。另一个已预留的 “ClipNest - Clipboard & Screenshot” 含描述性文字，违反政策 10.1.1，不要使用。）
 
 ## 2. 简短描述（Short description）
 

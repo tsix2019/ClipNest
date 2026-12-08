@@ -7,8 +7,10 @@
 ## 1. Product name
 
 ```
-ClipNest
+ClipNest+
 ```
+
+"ClipNest" was already reserved by someone else; "ClipNest+" is reserved for this product (Store ID 9P7LZ8NSX45F).
 
 ## 2. Short description
 

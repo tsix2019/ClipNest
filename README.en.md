@@ -35,7 +35,7 @@ Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> and a card panel slides up f
 - **Pins.** Keep a screenshot or the clipboard (<kbd>F3</kbd>) floating on top of everything, and select the text on it to copy.
 - **Launcher.** Double-tap <kbd>Ctrl</kbd> and type to open apps, find files (faster with [Everything](https://www.voidtools.com/)), search your clipboard history, calculate (`=`) or run commands (`>`).
 - **Dialog jump.** In any Open / Save dialog, a bar lists the folders you have open in Explorer. Click one to jump there.
-- **AI, optional.** If you have an API key for an OpenAI-compatible service (OpenAI, DeepSeek, Qwen, Kimi, local Ollama…), ask questions about a screenshot or translate it in place. Without a key, nothing AI-related is used, and ClipNest asks before the first time anything is sent.
+- **AI, optional.** If you have an API key for an OpenAI-compatible service (OpenAI, DeepSeek, Qwen, Kimi, local Ollama…), ask questions about a screenshot or translate it in place. In-place translation can also skip AI: pick Microsoft Translator (Azure), DeepL, Google Cloud Translation, Baidu Translate or Tencent Cloud Machine Translation in Settings → AI → Screenshot translation and enter your own key (each has a free tier); only the recognized text is sent. Without a key, nothing is used, and ClipNest asks before the first time anything is sent.
 - **Light and dark themes**, number shortcuts (<kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd>), and an option to open ClipNest with <kbd>Win</kbd>+<kbd>V</kbd>.
 - English and Simplified Chinese.
 
@@ -71,7 +71,7 @@ Every shortcut can be changed in Settings.
 - Content marked sensitive by password managers, and text that looks like a key or token, is not recorded. You can exclude apps or pause recording at any time.
 - ClipNest goes online only to:
   - **fetch link titles** when you copy a web address (can be turned off in Settings → General);
-  - **use AI**, only after you set it up and use it, and only with the service you chose;
+  - **use AI or a translation service**, only after you set it up and use it, and only with the service you chose (translation services receive just the recognized text);
   - **check for updates**, only when you click the button.
 
 Read the full [privacy policy](https://tsix2019.github.io/ClipNest/privacy.html).

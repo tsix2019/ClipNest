@@ -196,6 +196,7 @@ internal static unsafe partial class Comdlg32
     }
 
     [LibraryImport("comdlg32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool GetSaveFileNameW(ref OPENFILENAMEW ofn);
+    [LibraryImport("comdlg32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool GetOpenFileNameW(ref OPENFILENAMEW ofn);
 }
 
 /// <summary>GDI+ flat API (gdiplus.dll ships with every Windows). Every call returns a status; 0 = Ok.</summary>

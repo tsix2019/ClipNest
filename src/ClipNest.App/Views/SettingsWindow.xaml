@@ -35,6 +35,9 @@
                 <NavigationViewItem Content="{l:Tr Key=Settings_Screenshot}" Tag="Screenshot">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE722;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="{l:Tr Key=Settings_Launcher}" Tag="Launcher">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE721;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="{l:Tr Key=Settings_Ai}" Tag="Ai">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE8F2;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
@@ -125,6 +128,12 @@
                         <views:SettingRow Header="{l:Tr Key=Settings_PinClickThroughHotkey}" Description="{l:Tr Key=Settings_PinClickThroughHotkeyDesc}" Glyph="&#xE7C9;">
                             <views:HotkeyBox x:Name="PinClickThroughHotkeyBox" />
                         </views:SettingRow>
+                        <views:SettingRow Header="{l:Tr Key=Settings_LauncherHotkey}" Description="{l:Tr Key=Settings_LauncherHotkeyDesc}" Glyph="&#xE721;">
+                            <views:HotkeyBox x:Name="LauncherHotkeyBox" />
+                        </views:SettingRow>
+                        <views:SettingRow Header="{l:Tr Key=Settings_DialogJumpHotkey}" Description="{l:Tr Key=Settings_DialogJumpHotkeyDesc}" Glyph="&#xE8DA;">
+                            <views:HotkeyBox x:Name="DialogJumpHotkeyBox" />
+                        </views:SettingRow>
 
                         <views:SettingRow Header="{l:Tr Key=Settings_WinV}" Description="{l:Tr Key=Settings_WinVDesc}" Glyph="&#xE77F;">
                             <ToggleSwitch x:Name="WinVToggle" Toggled="WinVToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
@@ -134,6 +143,7 @@
                         </views:SettingRow>
 
                         <InfoBar x:Name="HotkeyError" Severity="Error" IsClosable="False" Message="{l:Tr Key=Settings_HotkeyTaken}" />
+                        <InfoBar x:Name="DialogJumpClashError" Severity="Error" IsClosable="False" Message="{l:Tr Key=Settings_DialogJumpHotkeyClash}" />
 
                         <Button Content="{l:Tr Key=Settings_ResetShortcuts}" Click="ResetShortcuts_Click" Margin="0,8,0,0" />
 
@@ -192,6 +202,81 @@
                         <Border Style="{StaticResource SettingsCardStyle}">
                             <TextBlock x:Name="CaptureKeysHelp" TextWrapping="Wrap" LineHeight="24" />
                         </Border>
+                    </StackPanel>
+
+                    <!-- ===== Launcher ===== -->
+                    <StackPanel x:Name="LauncherPage" Spacing="6" Visibility="Collapsed">
+                        <TextBlock Text="{l:Tr Key=Settings_Launcher}" Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,0,0,12" />
+
+                        <TextBlock Text="{l:Tr Key=Settings_DialogJumpSection}" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,6" />
+                        <views:SettingRow Header="{l:Tr Key=Settings_DialogJump}" Description="{l:Tr Key=Settings_DialogJumpDesc}" Glyph="&#xE8DA;">
+                            <ToggleSwitch x:Name="DialogJumpToggle" Toggled="DialogJumpToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                        </views:SettingRow>
+                        <views:SettingRow Header="{l:Tr Key=Settings_DialogJumpAuto}" Glyph="&#xE8AB;">
+                            <ToggleSwitch x:Name="DialogJumpAutoToggle" Toggled="DialogJumpAutoToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                        </views:SettingRow>
+                        <views:SettingRow Header="{l:Tr Key=Settings_DialogJumpFromClips}" Glyph="&#xE81C;">
+                            <ToggleSwitch x:Name="DialogJumpClipsToggle" Toggled="DialogJumpClipsToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                        </views:SettingRow>
+
+                        <TextBlock Text="{l:Tr Key=Settings_LauncherSection}" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,6" />
+                        <views:SettingRow Header="{l:Tr Key=Settings_DoubleCtrl}" Glyph="&#xE765;">
+                            <ToggleSwitch x:Name="DoubleCtrlToggle" Toggled="DoubleCtrlToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                        </views:SettingRow>
+                        <views:SettingRow x:Name="DoubleCtrlSpeedRow" Header="{l:Tr Key=Settings_DoubleCtrlSpeed}" Glyph="&#xE916;">
+                            <Slider x:Name="DoubleCtrlSlider" Minimum="150" Maximum="600" StepFrequency="25" Width="180" ValueChanged="DoubleCtrlSlider_ValueChanged" />
+                        </views:SettingRow>
+                        <views:SettingRow Header="{l:Tr Key=Settings_OffInFullScreen}" Glyph="&#xE740;">
+                            <ToggleSwitch x:Name="FullScreenToggle" Toggled="FullScreenToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                        </views:SettingRow>
+                        <views:SettingRow Header="{l:Tr Key=Settings_LauncherSources}" Glyph="&#xE71C;">
+                            <VariableSizedWrapGrid x:Name="SourcesGrid" Orientation="Horizontal" MaximumRowsOrColumns="4" ItemWidth="120" />
+                        </views:SettingRow>
+
+                        <TextBlock Text="{l:Tr Key=Settings_WebSection}" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,6" />
+                        <TextBlock Text="{l:Tr Key=Settings_WebHint}" TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,6" />
+                        <Border Style="{StaticResource SettingsCardStyle}">
+                            <StackPanel Spacing="6">
+                                <StackPanel x:Name="WebList" Spacing="6" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="{l:Tr Key=Settings_Add}" Click="WebAdd_Click" />
+                                    <Button Content="{l:Tr Key=Settings_ResetDefaults}" Click="WebReset_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <views:SettingRow Header="{l:Tr Key=Settings_DefaultEngine}" Glyph="&#xE721;">
+                            <ComboBox x:Name="DefaultEngineBox" MinWidth="160" SelectionChanged="DefaultEngineBox_SelectionChanged" />
+                        </views:SettingRow>
+
+                        <TextBlock Text="{l:Tr Key=Settings_CustomSection}" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,6" />
+                        <TextBlock Text="{l:Tr Key=Settings_CustomHint}" TextWrapping="Wrap" Opacity="0.7" Margin="0,0,0,6" />
+                        <Border Style="{StaticResource SettingsCardStyle}">
+                            <StackPanel Spacing="6">
+                                <StackPanel x:Name="CustomList" Spacing="6" />
+                                <TextBlock x:Name="CustomLimitText" Visibility="Collapsed" TextWrapping="Wrap" Opacity="0.7" />
+                                <Button Content="{l:Tr Key=Settings_Add}" Click="CustomAdd_Click" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="{l:Tr Key=Settings_FilesSection}" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,6" />
+                        <views:SettingRow x:Name="EverythingRow" Header="{l:Tr Key=Settings_UseEverything}" Glyph="&#xE721;">
+                            <ToggleSwitch x:Name="EverythingToggle" Toggled="EverythingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                        </views:SettingRow>
+                        <Border Style="{StaticResource SettingsCardStyle}">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="{l:Tr Key=Settings_IndexFolders}" />
+                                <StackPanel x:Name="IndexFolderList" Spacing="4" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="{l:Tr Key=Settings_AddFolder}" Click="IndexAdd_Click" />
+                                    <Button Content="{l:Tr Key=Settings_Rebuild}" Click="IndexRebuild_Click" />
+                                    <TextBlock x:Name="IndexStatus" VerticalAlignment="Center" Opacity="0.7" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <views:SettingRow Header="{l:Tr Key=Settings_ClearUsage}" Description="{l:Tr Key=Settings_ClearUsageDesc}" Glyph="&#xE74D;" Margin="0,24,0,0">
+                            <Button Content="{l:Tr Key=Settings_ClearUsage}" Click="ClearUsage_Click" />
+                        </views:SettingRow>
                     </StackPanel>
 
                     <!-- ===== AI ===== -->

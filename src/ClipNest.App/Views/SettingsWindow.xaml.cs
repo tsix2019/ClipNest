@@ -46,6 +46,8 @@ public sealed partial class SettingsWindow : Window
         PinHotkeyBox.GestureChanged += (_, g) => ApplyHotkey(PinHotkeyBox, g, () => _host.Settings.PinHotkey, v => _host.Settings.PinHotkey = v);
         PinClickThroughHotkeyBox.GestureChanged += (_, g) =>
             ApplyHotkey(PinClickThroughHotkeyBox, g, () => _host.Settings.PinClickThroughHotkey, v => _host.Settings.PinClickThroughHotkey = v);
+        LauncherHotkeyBox.GestureChanged += LauncherHotkeyBox_GestureChanged;
+        DialogJumpHotkeyBox.GestureChanged += DialogJumpHotkeyBox_GestureChanged;
         HotkeyBox.RecordingChanged += OnHotkeyRecording;
         host.PauseChanged += SyncPause;
         ThemeManager.Changed += RefreshIgnoredApps; // rows use code-built brushes
@@ -61,6 +63,7 @@ public sealed partial class SettingsWindow : Window
             ThemeManager.Changed -= RefreshIgnoredApps;
             host.PauseChanged -= SyncPause;
             _host.RegisterHotkeys();
+            _host.DialogJump.Apply();
         };
 
         ThemeManager.Register(this);
@@ -129,6 +132,7 @@ public sealed partial class SettingsWindow : Window
         MagnifierToggle.IsOn = s.ShowMagnifier;
         CaptureKeysHelp.Text = Loc.Get("Settings_CaptureKeysHelp");
         LoadAi(s);
+        LoadLauncher(s);
         KeysHelp.Text = Loc.Get("Settings_KeysHelp");
 
         ConfidentialToggle.IsOn = s.IgnoreConfidential;
@@ -147,12 +151,19 @@ public sealed partial class SettingsWindow : Window
 
     private void Save() => _host.SaveSettings();
 
+    /// <summary>Switches to the page whose navigation item has this tag.</summary>
+    public void ShowPage(string tag)
+    {
+        if (Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => i.Tag as string == tag) is { } item) Nav.SelectedItem = item;
+    }
+
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         var tag = (args.SelectedItem as NavigationViewItem)?.Tag as string;
         GeneralPage.Visibility = tag == "General" ? Visibility.Visible : Visibility.Collapsed;
         ShortcutsPage.Visibility = tag == "Shortcuts" ? Visibility.Visible : Visibility.Collapsed;
         ScreenshotPage.Visibility = tag == "Screenshot" ? Visibility.Visible : Visibility.Collapsed;
+        LauncherPage.Visibility = tag == "Launcher" ? Visibility.Visible : Visibility.Collapsed;
         AiPage.Visibility = tag == "Ai" ? Visibility.Visible : Visibility.Collapsed;
         foreach (var page in new UIElement[] { GeneralPage, ShortcutsPage, ScreenshotPage, AiPage, PrivacyPage, AboutPage })
         {
@@ -337,10 +348,14 @@ public sealed partial class SettingsWindow : Window
             _host.Hotkeys.Unregister(AppHost.PinHotkeyId);
             _host.Hotkeys.Unregister(AppHost.PinClickThroughHotkeyId);
             _host.Hotkeys.Unregister(AppHost.DelayCaptureHotkeyId);
+            _host.Hotkeys.Unregister(AppHost.LauncherHotkeyId);
+            _host.Hotkeys.Unregister(AppHost.DialogJumpHotkeyId);
+            _host.UnregisterCustomCommandHotkeys();
         }
         else
         {
             HotkeyError.IsOpen = _host.RegisterHotkeys().Count > 0;
+            _host.DialogJump.Apply(); // the dialog jump hotkey is owned by the service
         }
     }
 
@@ -352,6 +367,8 @@ public sealed partial class SettingsWindow : Window
         PinHotkeyBox.CancelRecording();
         PinClickThroughHotkeyBox.CancelRecording();
         DelayCaptureHotkeyBox.CancelRecording();
+        LauncherHotkeyBox.CancelRecording();
+        DialogJumpHotkeyBox.CancelRecording();
     }
 
     private void CaptureHotkeyBox_GestureChanged(object? sender, HotkeyGesture gesture) =>
@@ -362,6 +379,28 @@ public sealed partial class SettingsWindow : Window
 
     private void StackHotkeyBox_GestureChanged(object? sender, HotkeyGesture gesture) =>
         ApplyHotkey(StackHotkeyBox, gesture, () => _host.Settings.StackHotkey, v => _host.Settings.StackHotkey = v);
+
+    private void LauncherHotkeyBox_GestureChanged(object? sender, HotkeyGesture gesture) =>
+        ApplyHotkey(LauncherHotkeyBox, gesture, () => _host.Settings.LauncherHotkey, v => _host.Settings.LauncherHotkey = v);
+
+    private void DialogJumpHotkeyBox_GestureChanged(object? sender, HotkeyGesture gesture)
+    {
+        // Registered only while a dialog is in front, so it cannot be test-registered; compare with the other shortcuts instead.
+        var text = gesture.IsValid ? gesture.ToString() : "";
+        var s = _host.Settings;
+        var others = new[] { s.PanelHotkey, s.StackHotkey, s.CaptureHotkey, s.DelayCaptureHotkey, s.PinHotkey, s.PinClickThroughHotkey, s.LauncherHotkey }
+            .Concat(s.CustomCommands.Select(c => c.Hotkey));
+        if (text.Length > 0 && others.Any(o => HotkeyGesture.TryParse(o, out var og) && og.IsValid && string.Equals(og.ToString(), text, StringComparison.OrdinalIgnoreCase)))
+        {
+            DialogJumpHotkeyBox.Gesture = HotkeyGesture.TryParse(s.DialogJumpHotkey, out var old) ? old : default;
+            DialogJumpClashError.IsOpen = true;
+            return;
+        }
+        DialogJumpClashError.IsOpen = false;
+        s.DialogJumpHotkey = text;
+        Save();
+        _host.DialogJump.Apply();
+    }
 
     /// <summary>Switches to <paramref name="gesture"/>; if another app owns it, keeps the previous shortcut.</summary>
     private void ApplyHotkey(HotkeyBox box, HotkeyGesture gesture, Func<string> get, Action<string> set)
@@ -411,6 +450,8 @@ public sealed partial class SettingsWindow : Window
         _host.Settings.PinHotkey = defaults.PinHotkey;
         _host.Settings.PinClickThroughHotkey = defaults.PinClickThroughHotkey;
         _host.Settings.DelayCaptureHotkey = defaults.DelayCaptureHotkey;
+        _host.Settings.LauncherHotkey = defaults.LauncherHotkey;
+        _host.Settings.DialogJumpHotkey = defaults.DialogJumpHotkey;
         Save();
         HotkeyGesture.TryParse(defaults.PanelHotkey, out var panel);
         HotkeyGesture.TryParse(defaults.StackHotkey, out var stack);
@@ -422,7 +463,11 @@ public sealed partial class SettingsWindow : Window
         PinHotkeyBox.Gesture = pinKey;
         PinClickThroughHotkeyBox.Gesture = default;
         DelayCaptureHotkeyBox.Gesture = default;
+        LauncherHotkeyBox.Gesture = default;
+        HotkeyGesture.TryParse(defaults.DialogJumpHotkey, out var jumpKey);
+        DialogJumpHotkeyBox.Gesture = jumpKey;
         HotkeyError.IsOpen = _host.RegisterHotkeys().Count > 0;
+        _host.DialogJump.Apply();
     }
 
     // ---------- screenshot ----------
@@ -485,6 +530,479 @@ public sealed partial class SettingsWindow : Window
         if (_loading) return;
         _host.Settings.ShowMagnifier = MagnifierToggle.IsOn;
         Save();
+    }
+
+    // ---------- launcher ----------
+
+    private bool _closed;
+    private int _indexStatusVersion;
+
+    private static readonly string[] SourceIds = ["apps", "commands", "clipboard", "calculator", "web", "files", "custom", "ai"];
+
+    private void LoadLauncher(Core.Settings.AppSettings s)
+    {
+        DialogJumpToggle.IsOn = s.DialogJumpEnabled;
+        DialogJumpAutoToggle.IsOn = s.DialogJumpAuto;
+        DialogJumpClipsToggle.IsOn = s.DialogJumpFromClips;
+        DoubleCtrlToggle.IsOn = s.LauncherDoubleCtrl;
+        DoubleCtrlSlider.Value = s.DoubleCtrlIntervalMs;
+        DoubleCtrlSpeedRow.Description = Loc.Format("Settings_DoubleCtrlSpeedDesc", s.DoubleCtrlIntervalMs);
+        FullScreenToggle.IsOn = s.LauncherOffInFullScreen;
+        EverythingToggle.IsOn = s.UseEverything;
+        HotkeyGesture.TryParse(s.LauncherHotkey, out var launcherKey);
+        LauncherHotkeyBox.Gesture = launcherKey;
+        HotkeyGesture.TryParse(s.DialogJumpHotkey, out var jumpKey);
+        DialogJumpHotkeyBox.Gesture = jumpKey;
+
+        SourcesGrid.Children.Clear();
+        foreach (var id in SourceIds)
+        {
+            var box = new CheckBox { Content = Loc.Get("Source_" + id), IsChecked = s.IsLauncherSourceOn(id) };
+            box.Click += (_, _) =>
+            {
+                s.LauncherDisabledSources.RemoveAll(x => string.Equals(x, id, StringComparison.OrdinalIgnoreCase));
+                if (box.IsChecked != true) s.LauncherDisabledSources.Add(id);
+                Save();
+                if (id == "files") _host.FileIndex.Restart();
+            };
+            SourcesGrid.Children.Add(box);
+        }
+        RefreshWebList();
+        RefreshCustomList();
+        RefreshIndexFolders();
+        RefreshIndexStatus();
+        _host.FileIndex.StateChanged += RefreshIndexStatus;
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            FlushSlider();
+            foreach (var commit in _webCommits.Concat(_customCommits).ToList())
+            {
+                try
+                {
+                    commit();
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn("Settings row commit on close: " + ex.Message);
+                }
+            }
+            _host.FileIndex.StateChanged -= RefreshIndexStatus;
+        };
+    }
+
+    private void DialogJumpToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _host.Settings.DialogJumpEnabled = DialogJumpToggle.IsOn;
+        Save();
+        _host.DialogJump.Apply();
+    }
+
+    private void DialogJumpAutoToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _host.Settings.DialogJumpAuto = DialogJumpAutoToggle.IsOn;
+        Save();
+    }
+
+    private void DialogJumpClipsToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _host.Settings.DialogJumpFromClips = DialogJumpClipsToggle.IsOn;
+        Save();
+    }
+
+    private void DoubleCtrlToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _host.Settings.LauncherDoubleCtrl = DoubleCtrlToggle.IsOn;
+        Save();
+        _host.ApplyLauncherTrigger();
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _sliderTimer;
+    private bool _sliderPending;
+
+    private void DoubleCtrlSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (_loading) return;
+        DoubleCtrlSpeedRow.Description = Loc.Format("Settings_DoubleCtrlSpeedDesc", (int)e.NewValue);
+        // Dragging fires many changes: save and re-apply once the slider has been still for a moment.
+        _sliderPending = true;
+        if (_sliderTimer is null)
+        {
+            _sliderTimer = DispatcherQueue.CreateTimer();
+            _sliderTimer.Interval = TimeSpan.FromMilliseconds(300);
+            _sliderTimer.IsRepeating = false;
+            _sliderTimer.Tick += (_, _) => FlushSlider();
+        }
+        _sliderTimer.Stop();
+        _sliderTimer.Start();
+    }
+
+    private void FlushSlider()
+    {
+        _sliderTimer?.Stop();
+        if (!_sliderPending) return;
+        _sliderPending = false;
+        _host.Settings.DoubleCtrlIntervalMs = (int)DoubleCtrlSlider.Value;
+        Save();
+        _host.ApplyLauncherTrigger();
+    }
+
+    private void FullScreenToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _host.Settings.LauncherOffInFullScreen = FullScreenToggle.IsOn;
+        Save();
+    }
+
+    private void EverythingToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _host.Settings.UseEverything = EverythingToggle.IsOn;
+        Save();
+        _host.FileIndex.Restart();
+        RefreshIndexStatus();
+    }
+
+    // Rows are edited as drafts: the live settings object (and the saved file) only ever sees valid values.
+    // A new row stays UI-only until it first becomes valid; an invalid edit keeps the last valid values and shows an inline error.
+
+    private readonly List<Core.Launcher.WebSearchEngine> _webDrafts = [];
+    private readonly List<Core.Launcher.CustomCommand> _customDrafts = [];
+
+    private static TextBlock NewRowError() => new()
+    {
+        Visibility = Visibility.Collapsed,
+        TextWrapping = TextWrapping.Wrap,
+        Foreground = ThemeManager.Brush("SystemFillColorCriticalBrush"),
+        Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+    };
+
+    private static void SetRowError(TextBlock error, string? key)
+    {
+        error.Text = key is null ? "" : Loc.Get(key);
+        error.Visibility = key is null ? Visibility.Collapsed : Visibility.Visible;
+        ToolTipService.SetToolTip(error, key is null ? null : error.Text);
+    }
+
+    /// <summary>Commits a row when focus leaves a box or Enter is pressed.</summary>
+    private static void CommitOn(TextBox box, Action commit)
+    {
+        box.LostFocus += (_, _) => commit();
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Enter)
+            {
+                commit();
+                e.Handled = true;
+            }
+        };
+    }
+
+    // Each live row's commit, so Closed can save the row still being edited (invalid drafts are dropped).
+    private readonly List<Action> _webCommits = [];
+    private readonly List<Action> _customCommits = [];
+
+    private void RefreshWebList()
+    {
+        WebList.Children.Clear();
+        _webCommits.Clear();
+        foreach (var engine in _host.Settings.WebSearches.Concat(_webDrafts).ToList())
+        {
+            var keyword = new TextBox { Text = engine.Keyword, Width = 70, PlaceholderText = Loc.Get("Settings_Keyword") };
+            var name = new TextBox { Text = engine.Name, Width = 110, PlaceholderText = Loc.Get("Settings_Name") };
+            var url = new TextBox { Text = engine.Url, Width = 300, PlaceholderText = Loc.Get("Settings_Url") };
+            var error = NewRowError();
+            void Commit()
+            {
+                var kw = keyword.Text.Trim();
+                var candidate = new Core.Launcher.WebSearchEngine { Keyword = kw, Name = name.Text.Trim(), Url = url.Text.Trim() };
+                var live = _host.Settings.WebSearches.Contains(engine);
+                if (!live && kw.Length == 0 && candidate.Name.Length == 0 && candidate.Url is "" or "https://")
+                {
+                    SetRowError(error, null); // an untouched new row is not an error yet
+                    return;
+                }
+                string? problem = null;
+                if (!candidate.IsValid) problem = "Settings_RowInvalidWeb";
+                else if (_host.Settings.WebSearches.Any(o => !ReferenceEquals(o, engine) && string.Equals(o.Keyword.Trim(), kw, StringComparison.OrdinalIgnoreCase)))
+                    problem = "Settings_RowDuplicateKeyword";
+                SetRowError(error, problem);
+                if (problem is not null) return;
+
+                var oldKeyword = engine.Keyword;
+                engine.Keyword = candidate.Keyword;
+                engine.Name = candidate.Name;
+                engine.Url = candidate.Url;
+                if (live)
+                {
+                    if (string.Equals(_host.Settings.DefaultWebSearch, oldKeyword, StringComparison.OrdinalIgnoreCase)) _host.Settings.DefaultWebSearch = kw;
+                }
+                else
+                {
+                    _webDrafts.Remove(engine);
+                    _host.Settings.WebSearches.Add(engine);
+                }
+                Save();
+                RefreshDefaultEngineBox();
+            }
+            _webCommits.Add(Commit);
+            CommitOn(keyword, Commit);
+            CommitOn(name, Commit);
+            CommitOn(url, Commit);
+            var remove = new Button { Content = new FontIcon { Glyph = "\uE74D", FontSize = 12 } };
+            ToolTipService.SetToolTip(remove, Loc.Get("Settings_Remove"));
+            remove.Click += (_, _) =>
+            {
+                _webDrafts.Remove(engine);
+                if (_host.Settings.WebSearches.Remove(engine)) Save();
+                RefreshWebList();
+            };
+            WebList.Children.Add(new StackPanel
+            {
+                Spacing = 2,
+                Children =
+                {
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { keyword, name, url, remove } },
+                    error,
+                },
+            });
+        }
+        RefreshDefaultEngineBox();
+    }
+
+    private void RefreshDefaultEngineBox()
+    {
+        var was = _loading;
+        _loading = true; // refilling the box is not a choice of the user
+        DefaultEngineBox.Items.Clear();
+        foreach (var e in _host.Settings.WebSearches) DefaultEngineBox.Items.Add($"{e.Name} ({e.Keyword})");
+        DefaultEngineBox.SelectedIndex = Math.Max(0, _host.Settings.WebSearches.FindIndex(e =>
+            e.Keyword.Equals(_host.Settings.DefaultWebSearch, StringComparison.OrdinalIgnoreCase)));
+        _loading = was;
+    }
+
+    private void WebAdd_Click(object sender, RoutedEventArgs e)
+    {
+        _webDrafts.Add(new Core.Launcher.WebSearchEngine { Keyword = "", Name = "", Url = "https://" });
+        RefreshWebList(); // saved once valid
+    }
+
+    private void WebReset_Click(object sender, RoutedEventArgs e)
+    {
+        _webDrafts.Clear();
+        _host.Settings.WebSearches = Core.Launcher.WebSearchEngine.Defaults();
+        Save();
+        RefreshWebList();
+    }
+
+    private void DefaultEngineBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || DefaultEngineBox.SelectedIndex < 0 || DefaultEngineBox.SelectedIndex >= _host.Settings.WebSearches.Count) return;
+        _host.Settings.DefaultWebSearch = _host.Settings.WebSearches[DefaultEngineBox.SelectedIndex].Keyword;
+        Save();
+    }
+
+    private void RefreshCustomList()
+    {
+        CustomList.Children.Clear();
+        _customCommits.Clear();
+        foreach (var command in _host.Settings.CustomCommands.Concat(_customDrafts).ToList())
+        {
+            var name = new TextBox { Text = command.Name, Width = 100, PlaceholderText = Loc.Get("Settings_Name") };
+            var program = new TextBox { Text = command.Program, Width = 180, PlaceholderText = Loc.Get("Settings_Program") };
+            var args = new TextBox { Text = command.Arguments, Width = 160, PlaceholderText = Loc.Get("Settings_Arguments") };
+            var hotkey = new HotkeyBox();
+            if (HotkeyGesture.TryParse(command.Hotkey, out var g)) hotkey.Gesture = g;
+            var error = NewRowError();
+            void Commit()
+            {
+                var candidate = new Core.Launcher.CustomCommand { Name = name.Text.Trim(), Program = program.Text.Trim(), Arguments = args.Text, Hotkey = command.Hotkey };
+                var live = _host.Settings.CustomCommands.Contains(command);
+                if (!live && candidate.Name.Length == 0 && candidate.Program.Length == 0 && candidate.Arguments.Length == 0)
+                {
+                    SetRowError(error, null); // an untouched new row is not an error yet
+                    return;
+                }
+                string? problem = null;
+                if (!candidate.IsValid) problem = "Settings_RowInvalidCustom";
+                else if (_host.Settings.CustomCommands.Any(o => !ReferenceEquals(o, command) && string.Equals(o.Name.Trim(), candidate.Name, StringComparison.OrdinalIgnoreCase)))
+                    problem = "Settings_RowDuplicateName";
+                SetRowError(error, problem);
+                if (problem is not null) return;
+
+                command.Name = candidate.Name;
+                command.Program = candidate.Program;
+                command.Arguments = candidate.Arguments;
+                if (!live)
+                {
+                    _customDrafts.Remove(command);
+                    _host.Settings.CustomCommands.Add(command);
+                    if (command.Hotkey.Length > 0 && _host.RegisterHotkeys().Contains(command.Hotkey))
+                    {
+                        command.Hotkey = "";
+                        hotkey.Gesture = default;
+                        _host.RegisterHotkeys();
+                        SetRowError(error, "Settings_CustomHotkeyTaken");
+                    }
+                    ShowCustomLimit();
+                }
+                Save();
+            }
+            _customCommits.Add(Commit);
+            CommitOn(name, Commit);
+            CommitOn(program, Commit);
+            CommitOn(args, Commit);
+            hotkey.GestureChanged += (_, gesture) =>
+            {
+                var text = gesture.IsValid ? gesture.ToString() : "";
+                if (!_host.Settings.CustomCommands.Contains(command))
+                {
+                    command.Hotkey = text; // registered once the row is valid
+                    return;
+                }
+                var previous = command.Hotkey;
+                command.Hotkey = text;
+                var failed = _host.RegisterHotkeys();
+                if (text.Length > 0 && failed.Contains(text))
+                {
+                    command.Hotkey = previous;
+                    hotkey.Gesture = HotkeyGesture.TryParse(previous, out var old) ? old : default;
+                    _host.RegisterHotkeys();
+                    SetRowError(error, "Settings_CustomHotkeyTaken");
+                    return;
+                }
+                SetRowError(error, null);
+                Save();
+            };
+            var remove = new Button { Content = new FontIcon { Glyph = "\uE74D", FontSize = 12 } };
+            ToolTipService.SetToolTip(remove, Loc.Get("Settings_Remove"));
+            remove.Click += (_, _) =>
+            {
+                _customDrafts.Remove(command);
+                if (_host.Settings.CustomCommands.Remove(command))
+                {
+                    Save();
+                    _host.RegisterHotkeys();
+                }
+                RefreshCustomList();
+            };
+            CustomList.Children.Add(new StackPanel
+            {
+                Spacing = 2,
+                Children =
+                {
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { name, program, args, hotkey, remove } },
+                    error,
+                },
+            });
+        }
+        ShowCustomLimit();
+    }
+
+    private void ShowCustomLimit()
+    {
+        var over = _host.Settings.CustomCommands.Count > AppHost.CustomCommandHotkeyCount;
+        CustomLimitText.Text = over ? Loc.Format("Settings_CustomLimit", AppHost.CustomCommandHotkeyCount) : "";
+        CustomLimitText.Visibility = over ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void CustomAdd_Click(object sender, RoutedEventArgs e)
+    {
+        _customDrafts.Add(new Core.Launcher.CustomCommand());
+        RefreshCustomList(); // saved once valid
+    }
+
+    private void RefreshIndexFolders()
+    {
+        IndexFolderList.Children.Clear();
+        var custom = _host.Settings.FileIndexFolders;
+        if (custom.Count == 0)
+        {
+            IndexFolderList.Children.Add(new TextBlock { Text = Loc.Get("Settings_IndexDefaults"), Opacity = 0.6 });
+            return;
+        }
+        foreach (var folder in custom.ToList())
+        {
+            var remove = new Button { Content = new FontIcon { Glyph = "\uE74D", FontSize = 12 } };
+            remove.Click += (_, _) =>
+            {
+                custom.Remove(folder);
+                Save();
+                RefreshIndexFolders();
+                _host.FileIndex.Restart();
+            };
+            IndexFolderList.Children.Add(new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Spacing = 8,
+                Children = { remove, new TextBlock { Text = folder, VerticalAlignment = VerticalAlignment.Center } },
+            });
+        }
+    }
+
+    private async void IndexAdd_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new FolderPicker();
+            picker.FileTypeFilter.Add("*");
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+            if (await picker.PickSingleFolderAsync() is not { } folder) return;
+            if (_host.Settings.FileIndexFolders.Count == 0) _host.Settings.FileIndexFolders.AddRange(Launcher.FileIndexer.DefaultRoots);
+            if (!_host.Settings.FileIndexFolders.Contains(folder.Path, StringComparer.OrdinalIgnoreCase)) _host.Settings.FileIndexFolders.Add(folder.Path);
+            Save();
+            RefreshIndexFolders();
+            _host.FileIndex.Restart();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Add index folder", ex);
+        }
+    }
+
+    private void IndexRebuild_Click(object sender, RoutedEventArgs e) => _host.FileIndex.Restart();
+
+    private void RefreshIndexStatus()
+    {
+        var running = Platform.Files.EverythingClient.IsEverythingRunning;
+        EverythingRow.Description = Loc.Get(running ? "Settings_EverythingRunning" : "Settings_EverythingMissing");
+        if (_host.FileIndex.IsScanning)
+        {
+            _indexStatusVersion++; // a count still in flight is out of date
+            IndexStatus.Text = Loc.Get("Settings_IndexScanning");
+            return;
+        }
+        _ = ShowIndexCountAsync(++_indexStatusVersion);
+    }
+
+    /// <summary>Counting rows can take a moment on a big index, so it runs off the UI thread.</summary>
+    private async Task ShowIndexCountAsync(int version)
+    {
+        try
+        {
+            var count = await Task.Run(_host.FileStore.CountFiles);
+            if (_closed || version != _indexStatusVersion) return;
+            IndexStatus.Text = Loc.Format("Settings_IndexCount", count);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Count indexed files", ex);
+        }
+    }
+
+    private void ClearUsage_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _host.Launcher.ClearUsage(); // in-memory usage is UI-thread state; the table is tiny
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Clear launcher history", ex);
+        }
     }
 
     // ---------- AI ----------

@@ -977,7 +977,7 @@ public sealed partial class PanelWindow : Window
             if (first.Kind == ClipKind.File && first.Item.FilePaths.Count > 0)
                 menu.Items.Add(Item("Menu_ShowInExplorer", "\uEC50", () => ShowInExplorer(first.Item.FilePaths[0])));
             if (first.Kind == ClipKind.Link)
-                menu.Items.Add(Item("Menu_OpenLink", "\uE8A7", () => _ = Launcher.LaunchUriAsync(new Uri(first.Item.Text!))));
+                menu.Items.Add(Item("Menu_OpenLink", "\uE8A7", () => _ = global::Windows.System.Launcher.LaunchUriAsync(new Uri(first.Item.Text!))));
         }
 
         menu.Items.Add(new MenuFlyoutSeparator());

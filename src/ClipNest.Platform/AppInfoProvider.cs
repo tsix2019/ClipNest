@@ -108,20 +108,36 @@ public sealed unsafe class AppInfoProvider(string iconDirectory, IClipRepository
         if (User32.PrivateExtractIconsW(exePath, 0, size, size, &hIcon, &id, 1, 0) == 0 || hIcon == 0) return null;
         try
         {
-            if (!User32.GetIconInfo(hIcon, out var ii)) return null;
-            try
-            {
-                return BitmapToBgra(ii.hbmColor, size);
-            }
-            finally
-            {
-                if (ii.hbmColor != 0) Gdi32.DeleteObject(ii.hbmColor);
-                if (ii.hbmMask != 0) Gdi32.DeleteObject(ii.hbmMask);
-            }
+            var pixels = IconPixels(hIcon, out var actual);
+            return actual == size ? pixels : null;
         }
         finally
         {
             User32.DestroyIcon(hIcon);
+        }
+    }
+
+    /// <summary>
+    /// BGRA top-down pixels of an icon at its real (square) size, e.g. 32 px at 100% DPI but 48 px at 150%
+    /// (the caller keeps ownership of <paramref name="hIcon"/>).
+    /// </summary>
+    internal static byte[]? IconPixels(nint hIcon, out int size)
+    {
+        size = 0;
+        if (!User32.GetIconInfo(hIcon, out var ii)) return null;
+        try
+        {
+            if (ii.hbmColor == 0) return null;
+            Gdi32.BITMAP bm = default;
+            if (Gdi32.GetObjectW(ii.hbmColor, sizeof(Gdi32.BITMAP), &bm) == 0) return null;
+            if (bm.bmWidth <= 0 || bm.bmWidth != Math.Abs(bm.bmHeight)) return null;
+            size = bm.bmWidth;
+            return BitmapToBgra(ii.hbmColor, size);
+        }
+        finally
+        {
+            if (ii.hbmColor != 0) Gdi32.DeleteObject(ii.hbmColor);
+            if (ii.hbmMask != 0) Gdi32.DeleteObject(ii.hbmMask);
         }
     }
 

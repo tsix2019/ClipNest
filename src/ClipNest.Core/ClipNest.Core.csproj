@@ -7,4 +7,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="ClipNest.Core.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Launcher\pinyin.txt" LogicalName="ClipNest.Core.Launcher.pinyin.txt" />
+  </ItemGroup>
 </Project>

@@ -119,6 +119,21 @@
 - **原位翻译**：把截图里的文字翻译后直接盖在原位置上，可以在原文和译文之间切换。
 - API Key 用 Windows 加密保存；只有你主动使用 AI 功能时才会把截图发给你配置的服务，第一次使用前会先询问。
 
+### 启动器：双击 Ctrl，搜一切
+
+双击 <kbd>Ctrl</kbd>（或在设置里定一个快捷键）弹出启动器，直接打字：
+
+- **应用**：开始菜单里的程序和商店应用，支持缩写和拼音（`vsc`、`wx`、`weixin` 都行），越常用排得越前。
+- **文件**：装了 [Everything](https://www.voidtools.com/) 就用它全盘秒搜；没装就用 ClipNest 自己的索引（桌面、文档、下载，可加文件夹），也支持拼音。`f 报告`、`folder: src`、`pic: date:7d` 这样筛选。
+- **剪贴板**：历史和 Pinboard 片段也在里面，回车直接粘贴回刚才的应用；`clip 关键字` 只搜剪贴板。
+- **命令与计算**：`>` 列出命令（截图、贴图、锁屏、关机……），`=` 开头算数，`g 关键字` 用 Google 搜（关键字可自定义），`ai 问题` 直接问 AI。
+- 选中结果按 <kbd>→</kbd> 有更多操作：打开所在位置、复制路径、复制文件、在此打开终端、以管理员运行……<kbd>Alt</kbd>+<kbd>Enter</kbd> 展开成大窗口，带过滤和预览。
+- 还可以添加**自定义命令**，并给它设全局快捷键。注意：模板里的 `{query}` / `{clipboard}` 只会作为一个带引号的参数传给程序；如果把它们交给会把参数当代码执行的程序（powershell -c、wscript、mshta、wsl 等），文本就会被当作代码运行。
+
+### 对话框跳转
+
+在任何程序里弹出“打开 / 另存为”对话框时，下方会出现一条文件夹栏，列出资源管理器里开着的文件夹（以及最近复制过的文件所在的文件夹）。点一下或按 <kbd>Ctrl</kbd>+<kbd>G</kbd> 就跳过去，不用一层层点。对话框开着时双击 <kbd>Ctrl</kbd>，还能搜任意文件夹或文件直接用于这个对话框。
+
 ### 键盘党友好，深色模式
 
 <p align="center"><img src="docs/images/hero-dark.webp" alt="深色模式与快速粘贴" /></p>
@@ -153,6 +168,8 @@
 |---|---|
 | 打开 / 关闭面板 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>（可在设置中修改），或开启后的 <kbd>Win</kbd>+<kbd>V</kbd> |
 | Paste Stack | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> |
+| 启动器 | 双击 <kbd>Ctrl</kbd>（可在设置中改为快捷键） |
+| 对话框跳转（仅当“打开 / 另存为”对话框在最前时） | <kbd>Ctrl</kbd>+<kbd>G</kbd> |
 | 截图 | <kbd>F1</kbd>（可在设置中修改） |
 | 贴图（剪贴板）/ 恢复关闭的贴图 | <kbd>F3</kbd> |
 | 粘贴 / 以纯文本粘贴 | <kbd>Enter</kbd> / <kbd>Shift</kbd>+<kbd>Enter</kbd> |
@@ -237,6 +254,8 @@ No runtime to install, just unzip and run. The download is about 28 MB, it idles
 - **Delayed screenshots and watermarks** — a 3 / 5 / 10 s countdown from the tray or a shortcut, and an optional text watermark (always, or toggled from the capture toolbar). <kbd>Shift</kbd> draws square selections and keeps proportions on corners; annotations stay movable and resizable; the wheel sets stroke and font size; middle click pins.
 - **Pins** — <kbd>Ctrl</kbd>+<kbd>T</kbd> while capturing pins the screenshot on top of everything; <kbd>F3</kbd> pins the clipboard (image, text or color) or brings back the last closed pin; any history card can be pinned too. Drag to move, wheel to zoom, <kbd>Ctrl</kbd>+wheel for opacity, <kbd>1</kbd>–<kbd>4</kbd> to rotate and flip, click-through and thumbnail modes. Text on a pin can be selected and copied (local OCR), and QR codes open directly.
 - **AI with your own key** — set up any OpenAI-compatible service (DeepSeek, Qwen, Kimi, Zhipu, OpenAI, local Ollama…) in Settings → AI, then **ask AI** about a screenshot or **translate it in place** (the translation is drawn over the original text; switch back any time). Keys are stored encrypted by Windows, and nothing is sent until you use an AI feature and agree once.
+- **Launcher** — double-tap <kbd>Ctrl</kbd> (or set a hotkey in Settings) and just type. **Apps**: Start menu programs and Store apps, with abbreviations and pinyin (`vsc`, `wx`, `weixin` all work); the ones you use most rank first. **Files**: instant whole-disk search through [Everything](https://www.voidtools.com/) if installed, otherwise ClipNest's own index (Desktop, Documents, Downloads, plus folders you add), pinyin included; filter with `f report`, `folder: src`, `pic: date:7d`. **Clipboard**: history and Pinboard clips are in there too, and <kbd>Enter</kbd> pastes straight back into the app you were in; `clip keyword` searches only the clipboard. **Commands and math**: `>` lists commands (screenshot, pin, lock, shut down…), `=` calculates, `g keyword` searches Google (keywords are customizable), `ai question` asks the AI. Press <kbd>→</kbd> on a result for more actions (open location, copy path, copy file, open terminal here, run as administrator…); <kbd>Alt</kbd>+<kbd>Enter</kbd> expands it into a large window with filters and a preview. You can also add **custom commands** and give them global hotkeys. Warning: `{query}` / `{clipboard}` are passed as a single quoted argument, so a template that hands them to a program that runs its arguments as code (powershell -c, wscript, mshta, wsl…) runs that text as code.
+- **Dialog jump** — when an Open / Save dialog appears in any program, a folder bar below it lists the folders open in Explorer (and the folders of recently copied files). Click one or press <kbd>Ctrl</kbd>+<kbd>G</kbd> to jump there without clicking through levels. With a dialog open, double-tap <kbd>Ctrl</kbd> to search any folder or file and use it for that dialog.
 - **Paste Stack** — <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>. Copy several things, then press <kbd>Ctrl</kbd>+<kbd>V</kbd> repeatedly to paste them in order.
 - **Keyboard first** — hold <kbd>Ctrl</kbd> to see number badges, then <kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd> pastes one directly. Optionally take over <kbd>Win</kbd>+<kbd>V</kbd> from the Windows clipboard history.
 - **Your layout** — dock the panel to the bottom, top, left or right edge (it slides in from there), pick any installed font, and choose a light, dark or system theme.

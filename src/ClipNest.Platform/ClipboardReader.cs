@@ -83,12 +83,17 @@ public sealed unsafe class ClipboardReader(ImageProcessor images, Func<bool> ign
     }
 
     /// <summary>Current clipboard text, including content ClipNest wrote itself (for the {clipboard} placeholder).</summary>
-    public string? ReadText()
+    public string? ReadText() => TryReadText(out var text) ? text : null;
+
+    /// <summary>Like <see cref="ReadText"/>, but false when the clipboard could not be opened (busy); <paramref name="text"/> is null when it holds no text.</summary>
+    public bool TryReadText(out string? text)
     {
-        if (!TryOpen()) return null;
+        text = null;
+        if (!TryOpen()) return false;
         try
         {
-            return IsClipboardFormatAvailable(CF_UNICODETEXT) ? ReadUnicode(CF_UNICODETEXT) : null;
+            text = IsClipboardFormatAvailable(CF_UNICODETEXT) ? ReadUnicode(CF_UNICODETEXT) : null;
+            return true;
         }
         finally
         {

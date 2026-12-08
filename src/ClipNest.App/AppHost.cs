@@ -21,6 +21,10 @@ public sealed class AppHost : IDisposable
     public const int PinHotkeyId = 4;
     public const int PinClickThroughHotkeyId = 5;
     public const int DelayCaptureHotkeyId = 6;
+    public const int LauncherHotkeyId = 7;
+    public const int DialogJumpHotkeyId = 8;
+    public const int CustomCommandHotkeyBase = 100; // ids 100…199, one per custom command
+    public const int CustomCommandHotkeyCount = 100;
 
     private static readonly AppInfoView UnknownApp = new("", ColorMath.NeutralHeader, null);
 
@@ -31,10 +35,13 @@ public sealed class AppHost : IDisposable
     private DispatcherQueueTimer? _maintenanceTimer;
     private DispatcherQueueTimer? _resumeTimer;
     private DispatcherQueueTimer? _backfillTimer;
+    private DispatcherQueueTimer? _indexTimer;
     private DispatcherQueueTimer? _startupTrimTimer;
     private nint _trayIcon;
     private SettingsWindow? _settingsWindow;
     private WinVHook? _winV;
+    private DoubleCtrlHook? _doubleCtrl;
+    private Views.LauncherWindow? _launcherWindow;
 
     public AppHost(bool autostart)
     {
@@ -66,6 +73,8 @@ public sealed class AppHost : IDisposable
     public SettingsStore SettingsStore { get; private set; } = null!;
     public AppSettings Settings { get; private set; } = null!;
     public ClipRepository Repository { get; private set; } = null!;
+    /// <summary>The launcher's file index (fileindex.db): a rebuildable cache, separate from the clipboard database.</summary>
+    internal FileIndexStore FileStore { get; private set; } = null!;
     public BlobStore Blobs { get; private set; } = null!;
     public ImageProcessor Images { get; private set; } = null!;
     public AppInfoProvider Apps { get; private set; } = null!;
@@ -85,6 +94,10 @@ public sealed class AppHost : IDisposable
     internal Ai.AiService Ai { get; private set; } = null!;
     internal Capture.ScrollCaptureService Scroll { get; private set; } = null!;
     internal Capture.GifRecorder Recorder { get; private set; } = null!;
+    internal Platform.Shell.StaThread Shell { get; private set; } = null!;
+    internal Launcher.DialogJumpService DialogJump { get; private set; } = null!;
+    internal Launcher.LauncherService Launcher { get; private set; } = null!;
+    internal Launcher.FileIndexer FileIndex { get; private set; } = null!;
 
     public bool IsPaused => Monitor.Paused;
     public DateTimeOffset? PausedUntil { get; private set; }
@@ -122,6 +135,7 @@ public sealed class AppHost : IDisposable
             Log.Error("Applying backup import", e);
         }
         Repository = ClipRepository.Open(Path.Combine(DataDirectory, "clipnest.db"), out var recovered);
+        FileStore = FileIndexStore.Open(Path.Combine(DataDirectory, "fileindex.db"), Log.Warn);
         Blobs = new BlobStore(DataDirectory);
         Images = new ImageProcessor();
         Apps = new AppInfoProvider(Path.Combine(DataDirectory, "icons"), Repository, Images);
@@ -150,9 +164,15 @@ public sealed class AppHost : IDisposable
         Ai = new Ai.AiService(this);
         Scroll = new Capture.ScrollCaptureService(this);
         Recorder = new Capture.GifRecorder(this);
+        Shell = new Platform.Shell.StaThread("Shell");
+        DialogJump = new Launcher.DialogJumpService(this);
+        Launcher = new Launcher.LauncherService(this);
+        FileIndex = new Launcher.FileIndexer(this);
+        Injector.ForegroundChanged += DialogJump.OnForegroundChanged;
 
         var failed = RegisterHotkeys();
         ApplyWinV();
+        ApplyLauncherTrigger();
         if (failed.Count > 0)
             Tray.ShowNotification(Loc.Get("Notify_HotkeyFailedTitle"), Loc.Format("Notify_HotkeyFailed", string.Join(", ", failed)));
         else if (!Settings.OnboardingDone && !_autostart && Environment.GetEnvironmentVariable("CLIPNEST_SNAPSHOT") is null)
@@ -183,6 +203,14 @@ public sealed class AppHost : IDisposable
         backfill.Tick += (_, _) => Enricher.Backfill();
         backfill.Start();
 
+        // Index files once startup has settled.
+        _indexTimer = UI.CreateTimer();
+        var index = _indexTimer;
+        index.Interval = TimeSpan.FromMinutes(2);
+        index.IsRepeating = false;
+        index.Tick += (_, _) => FileIndex.Restart();
+        index.Start();
+
         // Startup touched a lot of code once; give those pages back while we sit in the tray.
         _startupTrimTimer = UI.CreateTimer();
         var trim = _startupTrimTimer;
@@ -190,7 +218,13 @@ public sealed class AppHost : IDisposable
         trim.IsRepeating = false;
         trim.Tick += (_, _) =>
         {
-            if (Panel.IsShown) return;
+            if (Panel.IsShown)
+            {
+                // Don't skip the warm-up for the whole session: look again shortly.
+                trim.Interval = TimeSpan.FromSeconds(10);
+                trim.Start();
+                return;
+            }
             try
             {
                 Platform.Capture.Painter.Warm(); // one-time GDI+ start, so the first screenshot opens quickly
@@ -198,6 +232,16 @@ public sealed class AppHost : IDisposable
             catch (Exception e)
             {
                 Log.Error("GDI+ warm-up", e);
+            }
+            try
+            {
+                Launcher.Warm();
+                if (Settings.LauncherDoubleCtrl || Settings.LauncherHotkey.Length > 0) _ = LauncherWindow; // created hidden, so the first double Ctrl only has to show it
+                if (Settings.DialogJumpEnabled) DialogJump.Prewarm();
+            }
+            catch (Exception e)
+            {
+                Log.Error("Launcher warm-up", e);
             }
             MemoryTrimmer.Trim();
             using var p = System.Diagnostics.Process.GetCurrentProcess();
@@ -222,7 +266,80 @@ public sealed class AppHost : IDisposable
         RegisterOptional(DelayCaptureHotkeyId, Settings.DelayCaptureHotkey, failed);
         RegisterOptional(PinHotkeyId, Settings.PinHotkey, failed);
         RegisterOptional(PinClickThroughHotkeyId, Settings.PinClickThroughHotkey, failed);
+        RegisterOptional(LauncherHotkeyId, Settings.LauncherHotkey, failed);
+        UnregisterCustomCommandHotkeys();
+        for (var i = 0; i < Math.Min(Settings.CustomCommands.Count, CustomCommandHotkeyCount); i++)
+            RegisterOptional(CustomCommandHotkeyBase + i, Settings.CustomCommands[i].Hotkey, failed);
         return failed;
+    }
+
+    /// <summary>Releases every custom command hotkey (while a shortcut is being recorded, and before re-registering).</summary>
+    public void UnregisterCustomCommandHotkeys()
+    {
+        for (var id = CustomCommandHotkeyBase; id < CustomCommandHotkeyBase + CustomCommandHotkeyCount; id++) Hotkeys.Unregister(id);
+    }
+
+    /// <summary>
+    /// Runs a custom command. Text inserted for {query}/{clipboard} is quoted or URL-encoded so it stays data
+    /// (see <see cref="Core.Launcher.CustomCommand.TryBuildLaunch"/>); cmd.exe/batch targets refuse unsafe text.
+    /// </summary>
+    public async Task RunCustomCommand(Core.Launcher.CustomCommand command, string query)
+    {
+        try
+        {
+            var clipboard = "";
+            if (command.Arguments.Contains("{clipboard}", StringComparison.Ordinal) || command.Program.Contains("{clipboard}", StringComparison.Ordinal))
+            {
+                var (read, text) = await Task.Run(() => (Reader.TryReadText(out var t), t));
+                if (!read)
+                {
+                    Tray.ShowNotification("ClipNest", Loc.Format("Launcher_ClipboardBusy", command.Name)); // a busy clipboard is not an empty one: don't run with ""
+                    return;
+                }
+                clipboard = text ?? "";
+            }
+            if (!command.TryBuildLaunch(query, clipboard, Platform.Shell.ProgramResolver.Resolve, out var target, out var arguments, out var refusal))
+                Tray.ShowNotification("ClipNest", Loc.Format(refusal switch
+                {
+                    Core.Launcher.LaunchRefusal.ProgramNotFound => "Launcher_CustomNotFound",
+                    Core.Launcher.LaunchRefusal.TooLongOrNul => "Launcher_CustomTooLong",
+                    _ => "Launcher_CustomRefused",
+                }, command.Name));
+            else if (!Platform.Shell.ShellLauncher.Open(target, arguments))
+                Tray.ShowNotification("ClipNest", Loc.Format("Launcher_ActionFailed", command.Program));
+        }
+        catch (Exception e)
+        {
+            Log.Error($"Custom command {command.Name}", e);
+            Tray.ShowNotification("ClipNest", Loc.Format("Launcher_ActionFailed", e.Message));
+        }
+    }
+
+    internal Views.LauncherWindow LauncherWindow => _launcherWindow ??= new Views.LauncherWindow(this);
+
+    public void ToggleLauncher() => LauncherWindow.Toggle();
+
+    /// <summary>Installs, updates or removes the double-Ctrl hook to match the settings.</summary>
+    public void ApplyLauncherTrigger()
+    {
+        if (!Settings.LauncherDoubleCtrl)
+        {
+            _doubleCtrl?.Dispose();
+            _doubleCtrl = null;
+            return;
+        }
+        if (_doubleCtrl is null)
+        {
+            _doubleCtrl = new DoubleCtrlHook(Settings.DoubleCtrlIntervalMs);
+            _doubleCtrl.Triggered += () => UI.TryEnqueue(OnDoubleCtrl);
+        }
+        _doubleCtrl.IntervalMs = Settings.DoubleCtrlIntervalMs;
+    }
+
+    private void OnDoubleCtrl()
+    {
+        if (Settings.LauncherOffInFullScreen && ForegroundInfo.IsFullScreen(ForegroundInfo.Foreground())) return;
+        ToggleLauncher();
     }
 
     /// <summary>Installs or removes the Win+V hook to match the setting.</summary>
@@ -328,6 +445,10 @@ public sealed class AppHost : IDisposable
         else if (id == PinClickThroughHotkeyId) Pins.ToggleClickThrough();
         else if (id == DelayCaptureHotkeyId) Capture.StartDelayed(Settings.CaptureDelaySeconds);
         else if (id == global::ClipNest.App.Capture.CaptureService.CancelDelayHotkeyId) Capture.CancelDelay();
+        else if (id == LauncherHotkeyId) ToggleLauncher();
+        else if (id == DialogJumpHotkeyId) DialogJump.OnHotkey();
+        else if (id >= CustomCommandHotkeyBase && id - CustomCommandHotkeyBase < Settings.CustomCommands.Count)
+            _ = RunCustomCommand(Settings.CustomCommands[id - CustomCommandHotkeyBase], "");
         else if (id is global::ClipNest.App.Capture.ScrollCaptureService.DoneHotkeyId or global::ClipNest.App.Capture.ScrollCaptureService.CancelHotkeyId) Scroll.OnHotkey(id);
         else if (id is global::ClipNest.App.Capture.GifRecorder.StopHotkeyId or global::ClipNest.App.Capture.GifRecorder.CancelHotkeyId) Recorder.OnHotkey(id);
     }
@@ -755,6 +876,13 @@ public sealed class AppHost : IDisposable
         _settingsWindow.Activate();
     }
 
+    /// <summary>Opens Settings on one page (the tag of its navigation item, e.g. "Ai").</summary>
+    public void OpenSettingsPage(string tag)
+    {
+        OpenSettings();
+        _settingsWindow?.ShowPage(tag);
+    }
+
     internal SettingsWindow? SettingsWindowForTests => _settingsWindow;
 
     public void OpenDataFolder() =>
@@ -774,6 +902,7 @@ public sealed class AppHost : IDisposable
         return
         [
             new TrayMenuItem(Loc.Format("Tray_Open", Settings.PanelHotkey), ShowPanel),
+            new TrayMenuItem(Loc.Get("Tray_Launcher"), ToggleLauncher),
             new TrayMenuItem(Loc.Format("Tray_Screenshot", Settings.CaptureHotkey), () => StartCapture(TimeSpan.FromMilliseconds(250))),
             new TrayMenuItem(Loc.Get("Tray_DelayedScreenshot"), Children:
             [
@@ -907,6 +1036,13 @@ public sealed class AppHost : IDisposable
 
     public void Dispose()
     {
+        _doubleCtrl?.Dispose();
+        _launcherWindow?.Close();
+        _indexTimer?.Stop();
+        FileIndex?.Dispose();
+        Launcher?.Dispose();
+        DialogJump?.Dispose();
+        Shell?.Dispose();
         Stack?.Dispose();
         Scroll?.Cancel();
         Recorder?.Cancel();
@@ -924,6 +1060,7 @@ public sealed class AppHost : IDisposable
         Messages?.Dispose();
         NativeIcon.Destroy(_trayIcon);
         Repository?.Dispose();
+        FileStore?.Dispose();
         if (idle) _ingestGate.Release();
     }
 }

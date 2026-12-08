@@ -68,7 +68,7 @@ public sealed record SearchQuery(
         return new SearchQuery(string.Join(' ', words), kind, app, since, until, pin);
     }
 
-    private static bool TryParseDate(string value, DateTimeOffset now, out DateTimeOffset? since, out DateTimeOffset? until)
+    internal static bool TryParseDate(string value, DateTimeOffset now, out DateTimeOffset? since, out DateTimeOffset? until)
     {
         var midnight = new DateTimeOffset(now.Date, now.Offset);
         until = null;

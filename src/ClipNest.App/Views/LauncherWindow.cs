@@ -79,7 +79,14 @@ public sealed partial class LauncherWindow : Window
         WindowStyler.SetRoundedCorners(_hwnd);
         WindowStyler.RemoveFrame(_hwnd);
         WindowStyler.SetCaptureExcluded(_hwnd, host.Settings.HideFromCapture);
-        SystemBackdrop = new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop();
+        // The acrylic backdrop is attached on first show (see PanelWindow): the window is pre-created hidden at
+        // startup, and set on a never-shown window DWM draws it as a blank topmost rectangle at the default position.
+        AppWindow.Changed += (sender, args) =>
+        {
+            if (!args.DidVisibilityChange || !sender.IsVisible || _shown) return;
+            Log.Warn("Launcher was made visible outside ShowLauncher; hiding it");
+            sender.Hide();
+        };
 
         _debounce = host.UI.CreateTimer();
         _debounce.Interval = TimeSpan.FromMilliseconds(40);
@@ -191,9 +198,10 @@ public sealed partial class LauncherWindow : Window
         Render();
         Resize(1);
         WindowStyler.RemoveFrame(_hwnd);
-        AppWindow.Show(true);
-        _shown = true;
+        SystemBackdrop ??= new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop();
+        _shown = true; // before Show: the visibility guard hides the window while this is false
         _sinceShow.Restart();
+        AppWindow.Show(true);
         Activate();
         if (!WindowStyler.BringToFront(_hwnd)) Log.Warn("Launcher could not take the foreground");
         _box.Focus(FocusState.Programmatic);

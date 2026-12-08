@@ -50,10 +50,12 @@ public sealed partial class SettingsWindow : Window
         DialogJumpHotkeyBox.GestureChanged += DialogJumpHotkeyBox_GestureChanged;
         HotkeyBox.RecordingChanged += OnHotkeyRecording;
         host.PauseChanged += SyncPause;
+        host.StartupStatusChanged += ShowStartupStatus;
         ThemeManager.Changed += RefreshIgnoredApps; // rows use code-built brushes
         Activated += (_, e) =>
         {
             if (e.WindowActivationState == WindowActivationState.Deactivated) CancelHotkeyRecording();
+            else _ = _host.RefreshStartupStatusAsync(); // may have changed in Task Manager meanwhile
         };
         Closed += (_, _) =>
         {
@@ -62,6 +64,7 @@ public sealed partial class SettingsWindow : Window
             HotkeyBox.RecordingChanged -= OnHotkeyRecording;
             ThemeManager.Changed -= RefreshIgnoredApps;
             host.PauseChanged -= SyncPause;
+            host.StartupStatusChanged -= ShowStartupStatus;
             _host.RegisterHotkeys();
             _host.DialogJump.Apply();
         };
@@ -96,6 +99,7 @@ public sealed partial class SettingsWindow : Window
         FontRestartBar.IsOpen = false;
 
         StartupToggle.IsOn = s.LaunchAtStartup;
+        ShowStartupStatus();
 
         foreach (var p in RetentionOrder) RetentionBox.Items.Add(Loc.Get("Retention_" + p));
         RetentionBox.SelectedIndex = Array.IndexOf(RetentionOrder, s.Retention);
@@ -116,6 +120,8 @@ public sealed partial class SettingsWindow : Window
         WinVToggle.IsOn = s.UseWinV;
         AdminToggle.IsOn = s.RunAsAdmin && AppHost.CanRunAsAdmin;
         AdminToggle.IsEnabled = AppHost.CanRunAsAdmin;
+        // The Store build never elevates itself (scheduled task + highest privileges): the option is not offered.
+        AdminRow.Visibility = AppEnvironment.IsPackaged ? Visibility.Collapsed : Visibility.Visible;
         HotkeyGesture.TryParse(s.CaptureHotkey, out var capture);
         CaptureHotkeyBox.Gesture = capture;
         HotkeyGesture.TryParse(s.DelayCaptureHotkey, out var delayKey);
@@ -132,6 +138,7 @@ public sealed partial class SettingsWindow : Window
         MagnifierToggle.IsOn = s.ShowMagnifier;
         CaptureKeysHelp.Text = Loc.Get("Settings_CaptureKeysHelp");
         LoadAi(s);
+        LoadTranslation(s);
         LoadLauncher(s);
         KeysHelp.Text = Loc.Get("Settings_KeysHelp");
 
@@ -145,6 +152,8 @@ public sealed partial class SettingsWindow : Window
         VersionText.Text = Loc.Format("Settings_Version", typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3));
         DataFolderRow.Description = _host.DataDirectory;
         GitHubRow.Description = UpdateChecker.RepositoryUrl;
+        // The Store updates the Store build; pointing at GitHub releases would install a second copy.
+        UpdateRow.Visibility = AppEnvironment.IsPackaged ? Visibility.Collapsed : Visibility.Visible;
         ContactRow.Description = ContactEmail;
         StatsRow.Description = Loc.Format("Settings_StatsValue", _host.Repository.Count(), _host.Repository.GetPinboards().Count);
     }
@@ -254,6 +263,28 @@ public sealed partial class SettingsWindow : Window
         _host.Settings.LaunchAtStartup = StartupToggle.IsOn;
         Save();
         _host.SyncStartupRegistration();
+    }
+
+    /// <summary>
+    /// Store build: the startup task can be turned off outside ClipNest (Task Manager → Startup apps), and then only
+    /// the user can turn it back on there. Say so instead of showing a switch that does nothing.
+    /// </summary>
+    private void ShowStartupStatus()
+    {
+        var status = _host.StartupTaskStatus;
+        StartupRow.Description = status switch
+        {
+            StartupTaskStatus.DisabledByUser => Loc.Get("Settings_StartupDisabledByUser"),
+            StartupTaskStatus.DisabledByPolicy or StartupTaskStatus.EnabledByPolicy => Loc.Get("Settings_StartupByPolicy"),
+            _ => "",
+        };
+        if (status is StartupTaskStatus.DisabledByUser or StartupTaskStatus.DisabledByPolicy && StartupToggle.IsOn)
+        {
+            var was = _loading;
+            _loading = true;
+            StartupToggle.IsOn = false;
+            _loading = was;
+        }
     }
 
     private async void RetentionBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1144,6 +1175,22 @@ public sealed partial class SettingsWindow : Window
         Save();
     }
 
+    /// <summary>Withdraws the AI consent and deletes the stored key (policy 10.5.2: consent can be rescinded in the app).</summary>
+    private void AiRevoke_Click(object sender, RoutedEventArgs e)
+    {
+        _host.Settings.AiConsent = false;
+        _host.Settings.AiKey = "";
+        _host.Settings.TranslateConsentEngine = ""; // machine-translation consent too (policy 10.5.2)
+        Save();
+        var was = _loading;
+        _loading = true;
+        AiKeyBox.Password = "";
+        _loading = was;
+        AiTestResult.Text = Loc.Get("Settings_AiRevoked");
+    }
+
+    private void AiReport_Click(object sender, RoutedEventArgs e) => OpenUrl(ContentReport.IssueUrl("Settings"));
+
     private void AiTranslateBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading || AiTranslateBox.SelectedIndex < 0) return;
@@ -1482,6 +1529,8 @@ public sealed partial class SettingsWindow : Window
     private void UpdateLink_Click(object sender, RoutedEventArgs e) => OpenUrl(_updateUrl ?? UpdateChecker.ReleasesUrl);
 
     private void GitHub_Click(object sender, RoutedEventArgs e) => OpenUrl(UpdateChecker.RepositoryUrl);
+
+    private void Sponsor_Click(object sender, RoutedEventArgs e) => AppHost.OpenSponsorPage();
 
     private void SendEmail_Click(object sender, RoutedEventArgs e) => OpenUrl("mailto:" + ContactEmail);
 

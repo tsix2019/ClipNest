@@ -69,6 +69,7 @@ public static class Program
             SingleInstance.SignalExisting(toggle: args.Contains("--toggle"));
             return 0;
         }
+        // CanRunAsAdmin is false in the Store build: no scheduled task, no hand-off.
         if (!AdminLaunch.IsElevated && AppHost.CanRunAsAdmin && AppHost.PeekSettings().RunAsAdmin)
         {
             // Let go of the instance lock first, or the elevated copy would think we are the running one.
@@ -83,6 +84,7 @@ public static class Program
         }
 
         WinRT.ComWrappersSupport.InitializeComWrappers();
+        AppHost.OfferLegacyImport(); // Store build only; before App reads the settings
         Application.Start(_ =>
         {
             var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());

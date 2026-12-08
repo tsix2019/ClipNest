@@ -131,6 +131,7 @@ internal sealed class CaptureService(AppHost host) : ICaptureOutput
             WatermarkOn = host.Settings.WatermarkMode == "always",
             PinEnabled = true,
             AiEnabled = host.Ai.IsConfigured,
+            TranslateEnabled = host.Ai.IsTranslationConfigured,
             Recognize = host.Pins.RecognizeAsync,
             LooksSecret = SecretDetector.LooksSecret,
             Text = Loc.Get,

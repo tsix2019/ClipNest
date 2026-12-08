@@ -24,6 +24,9 @@ internal sealed class PinManager(AppHost host) : IPinHost
     /// <summary>Extra pin menu entries (AI features plug in here).</summary>
     public List<(int Id, string TextKey, Action<PinWindow> Run, Func<bool> Visible)> MenuExtensions { get; } = [];
 
+    /// <summary>Extra entries shown only on some pins (e.g. "Report content" on an AI translation).</summary>
+    public List<(int Id, string TextKey, Action<PinWindow> Run, Func<PinWindow, bool> Visible)> PinMenuExtensions { get; } = [];
+
     public int Count => _pins.Count;
 
     public bool CanRestore => _closed.Count > 0;
@@ -246,6 +249,7 @@ internal sealed class PinManager(AppHost host) : IPinHost
     public IReadOnlyList<(int Id, string Text)> ExtraMenuItems(PinWindow pin)
     {
         var items = MenuExtensions.Where(e => e.Visible()).Select(e => (e.Id, Loc.Get(e.TextKey))).ToList();
+        items.AddRange(PinMenuExtensions.Where(e => e.Visible(pin)).Select(e => (e.Id, Loc.Get(e.TextKey))));
         if (_pins.Count > 1) items.Add((CloseAllId, Loc.Get("Pin_CloseAll")));
         return items;
     }
@@ -258,6 +262,7 @@ internal sealed class PinManager(AppHost host) : IPinHost
             return;
         }
         MenuExtensions.FirstOrDefault(e => e.Id == id).Run?.Invoke(pin);
+        PinMenuExtensions.FirstOrDefault(e => e.Id == id).Run?.Invoke(pin);
     }
 
     public string Text(string key) => Loc.Get(key);

@@ -78,6 +78,19 @@ internal static class DevTools
                 ThemeManager.SetMode(ThemeManager.Light);
                 await Task.Delay(800);
                 await SaveAsync((UIElement)settings.Content, Path.Combine(outDir, "settings-light.png"));
+                foreach (var page in new[] { "Ai", "About" })
+                {
+                    settings.ShowPage(page);
+                    await Task.Delay(800);
+                    await SaveAsync((UIElement)settings.Content, Path.Combine(outDir, $"settings-{page.ToLowerInvariant()}.png"));
+                    if (settings.PageScroller is { } scroller)
+                    {
+                        scroller.ChangeView(null, scroller.ScrollableHeight, null, disableAnimation: true);
+                        await Task.Delay(500);
+                        await SaveAsync((UIElement)settings.Content, Path.Combine(outDir, $"settings-{page.ToLowerInvariant()}-end.png"));
+                        scroller.ChangeView(null, 0, null, disableAnimation: true);
+                    }
+                }
             }
 
             var captureProblem = await SnapshotCaptureAsync(host, outDir);

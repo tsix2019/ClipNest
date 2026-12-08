@@ -1,0 +1,4 @@
+# Shows the "Sponsor" button on the GitHub repository page.
+# Once GitHub Sponsors is approved for tsix2019, uncomment the next line.
+# github: [tsix2019]
+custom: ["https://tsix2019.github.io/ClipNest/#sponsor"]

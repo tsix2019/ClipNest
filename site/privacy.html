@@ -59,12 +59,13 @@
   <h2>2. 本软件什么时候会联网</h2>
   <p>本软件只在以下情况下访问网络。除此之外不会发出任何网络请求。</p>
   <h3>2.1 获取链接标题（默认开启，可关闭）</h3>
-  <p>当你复制一个网址时，本软件会直接访问该网址，读取网页标题显示在卡片上。这个请求发往你复制的网站本身，该网站可以看到你的 IP 地址和一个标明 ClipNest 的浏览器标识（User-Agent），与你在浏览器中打开该网页时类似。请求不会带上你浏览器中的 Cookie 或登录状态。你可以在 <b>设置 → 通用 → 获取链接标题</b> 中关闭此功能。</p>
+  <p>当你复制一个网址时，本软件会直接访问该网址，读取网页标题显示在卡片上。这个请求发往你复制的网站本身，该网站可以看到你的 IP 地址和一个标明 ClipNest 的浏览器标识（User-Agent），与你在浏览器中打开该网页时类似。请求不会带上你浏览器中的 Cookie 或登录状态。本机、局域网和内网地址（如 localhost、192.168.x.x、不带域名后缀的主机名）不会被访问。你可以在 <b>设置 → 通用 → 获取链接标题</b> 中关闭此功能。</p>
   <h3>2.2 AI 功能（默认关闭，需要你主动配置）</h3>
   <p>本软件不提供任何 AI 服务。只有当你在 <b>设置 → AI</b> 中填入<b>你自己选择</b>的服务地址和 API Key，并主动使用“问 AI”“原位翻译”或启动器中的 AI 时，本软件才会把相关内容发送到该服务：</p>
   <ul>
     <li>发送的内容：你选中的截图图片（或从中识别出的文字），以及你输入的问题。</li>
     <li>第一次发送前，本软件会明确告诉你内容将发往哪个服务地址并征求你的同意；更换服务地址后会再次询问。</li>
+    <li><b>原位翻译</b>可以在 <b>设置 → AI → 截图翻译</b> 中改用你自己注册的机器翻译服务（微软 Azure 翻译、DeepL、Google Cloud Translation、百度翻译、腾讯云机器翻译）。这时只有截图中在本机识别出的<b>文字</b>（不是图片）会发送到你选择的翻译服务；第一次发送前同样会告诉你服务名称和地址并征求同意，更换翻译服务后会再次询问。翻译服务的密钥同样用 DPAPI 加密保存在本机。</li>
     <li>这些内容由你选择的服务商按照<b>其自己的隐私政策</b>处理，与本软件开发者无关。请在使用前阅读该服务商的条款。</li>
     <li>API Key 使用 Windows 数据保护（DPAPI）加密后保存在本机，只有你的 Windows 账户能解密。</li>
     <li>AI 生成的内容可能不准确。如发现不当内容，可通过下文的联系方式反馈。</li>
@@ -142,12 +143,13 @@
   <h2>2. When the app goes online</h2>
   <p>The app makes network requests only in these cases, and in no others.</p>
   <h3>2.1 Link titles (on by default, can be turned off)</h3>
-  <p>When you copy a web address, the app requests that page to read its title for the card. The request goes to the website you copied, which can see your IP address and a browser identifier (User-Agent) that names ClipNest, much as if you opened it in a browser. Your browser's cookies and sign-ins are not used. Turn this off in <b>Settings → General → Fetch link titles</b>.</p>
+  <p>When you copy a web address, the app requests that page to read its title for the card. The request goes to the website you copied, which can see your IP address and a browser identifier (User-Agent) that names ClipNest, much as if you opened it in a browser. Your browser's cookies and sign-ins are not used. Addresses on this PC, your local network or an intranet (such as localhost, 192.168.x.x or names without a domain) are never visited. Turn this off in <b>Settings → General → Fetch link titles</b>.</p>
   <h3>2.2 AI features (off by default, you set them up)</h3>
   <p>The app does not provide any AI service. Only after you enter the address and API key of a service <b>you choose</b> in <b>Settings → AI</b>, and then use "Ask AI", "Translate" or AI in the launcher, does the app send content to that service:</p>
   <ul>
     <li>What is sent: the screenshot you selected (or the text recognized in it) and the question you type.</li>
     <li>Before the first request, the app tells you which service address will receive the content and asks for your consent. It asks again if you change the address.</li>
+    <li><b>Translate</b> can instead use a machine translation service you sign up for yourself (Microsoft Azure Translator, DeepL, Google Cloud Translation, Baidu Translate or Tencent Cloud Machine Translation), chosen in <b>Settings → AI → Screenshot translation</b>. Then only the <b>text</b> recognized on your PC (not the image) is sent to that translation service. Before the first request the app names the service and its address and asks for your consent, and it asks again if you switch to another translation service. Its keys are also encrypted with DPAPI and stored on your PC.</li>
     <li>That content is handled by your chosen provider under <b>its own privacy policy</b>, not by the developer of this app. Please read your provider's terms.</li>
     <li>API keys are encrypted with Windows Data Protection (DPAPI) and stored on your PC, readable only by your Windows account.</li>
     <li>AI-generated content can be inaccurate. You can report inappropriate content using the contact below.</li>

@@ -1,4 +1,5 @@
 using ClipNest.Core;
+using ClipNest.Core.Settings;
 using ClipNest.Platform;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -8,7 +9,7 @@ using Windows.Graphics;
 
 namespace ClipNest.App.Views;
 
-/// <summary>First-run welcome: shows the shortcut and asks for retention and launch-at-startup.</summary>
+/// <summary>First-run welcome: shows the shortcut and asks for retention, launch-at-startup and link titles.</summary>
 public sealed partial class OnboardingWindow : Window
 {
     private static readonly RetentionPeriod[] RetentionOrder =
@@ -56,15 +57,28 @@ public sealed partial class OnboardingWindow : Window
         foreach (var p in RetentionOrder) retention.Items.Add(Loc.Get("Retention_" + p));
         retention.SelectedIndex = Array.IndexOf(RetentionOrder, host.Settings.Retention);
 
-        var startup = new ToggleSwitch { IsOn = host.Settings.LaunchAtStartup, OnContent = "", OffContent = "", MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Right };
+        // Sign-in start and link titles reach outside the app, so the user sees and confirms both here (Start).
+        // Closing with the X keeps what is stored: off for a fresh install, the installer wizard's choice otherwise.
+        var startup = new CheckBox { Content = Loc.Get("Onboarding_Startup"), IsChecked = FirstRun.StartupPreselected(host.SettingsFileExisted, host.Settings) };
+        var linkTitles = new CheckBox { Content = Loc.Get("Onboarding_LinkTitles"), IsChecked = host.Settings.FetchLinkTitles };
+        var linkTitlesHint = new TextBlock
+        {
+            Text = Loc.Get("Onboarding_LinkTitlesDesc"),
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12,
+            Margin = new Thickness(28, -6, 0, 0),
+            Foreground = ThemeManager.Brush("TextFillColorSecondaryBrush"),
+        };
 
         var options = new Grid { RowSpacing = 10, ColumnSpacing = 16, Margin = new Thickness(0, 8, 0, 0) };
         options.ColumnDefinitions.Add(new ColumnDefinition());
         options.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         options.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        options.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         AddRow(options, 0, Loc.Get("Settings_Retention"), retention);
-        AddRow(options, 1, Loc.Get("Settings_Startup"), startup);
+        var choices = new StackPanel { Spacing = 4 };
+        choices.Children.Add(startup);
+        choices.Children.Add(linkTitles);
+        choices.Children.Add(linkTitlesHint);
 
         var start = new Button
         {
@@ -77,8 +91,7 @@ public sealed partial class OnboardingWindow : Window
         start.Click += (_, _) =>
         {
             host.Settings.Retention = RetentionOrder[Math.Max(0, retention.SelectedIndex)];
-            host.Settings.LaunchAtStartup = startup.IsOn;
-            host.Settings.OnboardingDone = true;
+            FirstRun.Accept(host.Settings, startup.IsChecked == true, linkTitles.IsChecked == true);
             host.SaveSettings();
             host.SyncStartupRegistration();
             Close();
@@ -86,8 +99,9 @@ public sealed partial class OnboardingWindow : Window
         Closed += (_, _) =>
         {
             if (host.Settings.OnboardingDone) return;
-            host.Settings.OnboardingDone = true; // closed with the X: keep defaults, don't ask again
+            FirstRun.Dismiss(host.Settings); // closed with the X: keep the stored choices, don't ask again
             host.SaveSettings();
+            host.SyncStartupRegistration();
         };
 
         var root = new StackPanel { Spacing = 14, Padding = new Thickness(36, 40, 36, 28), VerticalAlignment = VerticalAlignment.Center };
@@ -97,13 +111,14 @@ public sealed partial class OnboardingWindow : Window
         root.Children.Add(keys);
         root.Children.Add(hotkeyHint);
         root.Children.Add(options);
+        root.Children.Add(choices);
         root.Children.Add(start);
         Content = root;
         ThemeManager.Register(this);
 
         var (work, scale) = DisplayHelper.GetCursorMonitor();
         var w = (int)(520 * scale);
-        var h = (int)(600 * scale);
+        var h = (int)(660 * scale);
         AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - w) / 2, work.Y + (work.Height - h) / 2, w, h));
     }
 

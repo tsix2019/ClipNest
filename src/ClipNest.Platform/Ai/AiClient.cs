@@ -25,6 +25,12 @@ public enum AiErrorKind
     BadReply,
     Server,
     Timeout,
+
+    /// <summary>A translation service's free quota or balance is used up.</summary>
+    QuotaExceeded,
+
+    /// <summary>The translation service (or its billing) is not enabled for the account.</summary>
+    ServiceNotEnabled,
 }
 
 public sealed class AiException(AiErrorKind kind, string detail) : Exception(detail)

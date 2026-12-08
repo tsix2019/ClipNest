@@ -4,7 +4,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Version>1.4.0</Version>
-    <InformationalVersion>1.0.0</InformationalVersion>
+    <!-- Same as Version (shown in About, must match the Store package version x.y.z.0). -->
+    <InformationalVersion>$(Version)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Authors>ClipNest contributors</Authors>
     <Product>ClipNest</Product>
     <Copyright>Copyright (c) 2026 ClipNest contributors</Copyright>

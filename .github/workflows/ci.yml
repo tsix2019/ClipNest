@@ -152,6 +152,25 @@ jobs:
 
           Get-ChildItem dist -Include *.exe, *.msi -Recurse | ForEach-Object { "{0}: {1:N1} MB" -f $_.Name, ($_.Length / 1MB) } | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
+      # Microsoft Store package (unsigned: the Store re-signs it). Same binaries as the zip/installers; the app
+      # switches to its Store behaviour at run time when it has package identity (see docs/store/README.md).
+      - name: Store package (.msix)
+        shell: pwsh
+        env:
+          STORE_IDENTITY_NAME: ${{ vars.STORE_IDENTITY_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          $arch = if ('${{ matrix.rid }}' -eq 'win-arm64') { 'arm64' } else { 'x64' }
+          ./packaging/make-msix.ps1 -PublishDir publish/${{ matrix.rid }} -Arch $arch -OutDir dist-store `
+            -IdentityName $env:STORE_IDENTITY_NAME -Publisher $env:STORE_PUBLISHER -PublisherDisplayName $env:STORE_PUBLISHER_DISPLAY_NAME |
+            Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: msix-${{ matrix.rid }}
+          path: dist-store/*.msix
+
       - name: Upload unsigned installers for signing
         id: unsigned-installers
         if: steps.unsigned-app.outcome == 'success'
@@ -203,3 +222,33 @@ jobs:
             gh release create $tag --title "ClipNest $tag" --generate-notes $pre --notes "[Code signing policy](https://tsix2019.github.io/ClipNest/code-signing.html): Free code signing provided by SignPath.io, certificate by SignPath Foundation."
           }
           gh release upload $tag ClipNest-${{ matrix.rid }}.zip (Get-ChildItem dist/*.exe).FullName (Get-ChildItem dist/*.msi).FullName --clobber
+
+  # Both architectures in one .msixbundle for Partner Center (Packages page). Not attached to GitHub releases.
+  store-bundle:
+    needs: publish
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: msix-*
+          path: dist-store
+          merge-multiple: true
+      - name: Bundle (.msixbundle)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version
+          $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
+          $makeappx = Get-ChildItem $kits -Directory -Filter '10.*' | Sort-Object { [version]$_.Name } -Descending |
+            ForEach-Object { Get-Item (Join-Path $_.FullName 'x64/makeappx.exe') -ErrorAction SilentlyContinue } | Select-Object -First 1
+          if (-not $makeappx) { throw "makeappx.exe not found under $kits" }
+          New-Item -ItemType Directory -Force store | Out-Null
+          & $makeappx.FullName bundle /d dist-store /p "store/ClipNest-$version.msixbundle" /bv "$version.0" /o
+          if ($LASTEXITCODE -ne 0) { throw "makeappx bundle failed" }
+          Copy-Item dist-store/*.msix store/
+          Get-ChildItem store | ForEach-Object { "{0}: {1:N1} MB" -f $_.Name, ($_.Length / 1MB) } | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ClipNest-store
+          path: store/*

@@ -1,5 +1,21 @@
 # 截图"原位翻译"：增加专用机器翻译引擎（BYOK）
 
+> **状态：已实现**（分支 `feat/translation-engines`）。第 1–6 节是调研记录（2026-12-08）；实际实现见下面"实现摘要"，与第 5 节设计草图不同之处以这里为准。
+
+## 实现摘要
+
+- **引擎**：设置 → AI → 截图翻译 → 翻译引擎：`ai`（使用上面配置的 AI 服务，默认，行为不变）、`azure`（微软翻译 Azure AI Translator v3）、`deepl`（DeepL API v2）、`google`（Google Cloud Translation Basic v2，API Key）、`baidu`（百度通用文本翻译）、`tencent`（腾讯云 TMT `TextTranslateBatch`）。阿里云、火山、有道暂未做。
+- **Core（纯函数，有单测）**
+  - `src/ClipNest.Core/Ai/TranslationEngines.cs`：`ITranslationEngine`（`Id`、`Host`、`IsGenerativeAi`、`TranslateAsync(paragraphs, targetLanguageName, ct)`，结果与段落一一对应）；`TranslationEngines.LanguageCode(engine, name)` 语言映射（Azure `zh-Hans`、DeepL `ZH-HANS`/`EN-US`、Google `zh-CN`、百度 `zh`/`jp`/`kor`/`fra`/`spa`、腾讯 `zh`/`ja`/`ko`…；`auto` 先经 `Translation.TargetLanguage` 判定）；`Batches(texts, maxItems, maxChars)`；`HasCredentials`；`TranslationSigning`：百度 `MD5(appid+q+salt+密钥)`、腾讯 TC3-HMAC-SHA256（规范请求 → 待签字符串 → HMAC 链 → Authorization）。
+  - `src/ClipNest.Core/Ai/MachineTranslationProtocol.cs`：各服务请求体（`Utf8JsonWriter`，不用反射，Native AOT 友好）、响应解析、错误分类（`Auth` / `Quota` / `RateLimit` / `NotEnabled` / `Other`）。
+  - 测试：`tests/ClipNest.Core.Tests/TranslationEngineTests.cs`。百度签名用官方文档示例（appid `2015063000000001`、q `apple`、salt `1435660288`、密钥 `12345678` → `f89f9594663708c1605f3d736d01d2d4`）；腾讯用"签名方法 v3"文档示例（`cvm` / `DescribeInstances` / 时间戳 `1551113065`）核对载荷哈希 `35e9c5b0…`、规范请求和待签字符串哈希 `7019a55b…`。文档里的 SecretKey 被打码，最终签名只能用独立 Python 实现算出的向量核对。
+- **Platform（HTTP）**：`src/ClipNest.Platform/Ai/TranslationEngineClients.cs`。`MachineTranslationEngine` 基类：跳过空段落、按服务上限分批（Azure 1000 条/5 万字符、DeepL 50 条/3 万字符、Google 128 条/5000 字符、百度 1000 字符且请求间隔 1.1 秒、腾讯 1800 字符且间隔 0.22 秒）、每个请求 15 秒超时、错误映射到 `AiErrorKind`（新增 `QuotaExceeded`、`ServiceNotEnabled`）。百度用换行符拼接、按 `trans_result` 条数拆分，条数不一致时退回逐段请求。Google Key 放在 `X-goog-api-key` 请求头，不进 URL。原有大模型路径包装为 `LlmTranslationEngine`。测试：`tests/ClipNest.Platform.Tests/TranslationEngineClientTests.cs`（假 `HttpMessageHandler`，不联网）。
+- **设置**：`AppSettings` 中单独一段：`TranslateEngine`、`TranslateConsentEngine`、`AzureTranslatorKey`/`AzureTranslatorRegion`、`DeepLKey`、`GoogleTranslateKey`、`BaiduAppId`/`BaiduSecret`、`TencentSecretId`/`TencentSecretKey`/`TencentRegion`。Key、Secret、SecretId 用 `SecretStore`（DPAPI）加密；APP ID 和地域明文。界面在 `SettingsWindow.xaml` 的独立块和 `SettingsWindow.Translation.cs`：每个引擎的字段、"获取密钥"链接、"测试"按钮（翻译 "Hello"）。
+- **调用**：`AiService.TranslateAsync` 用 `CreateTranslationEngine()` 分派；贴图菜单和截图工具栏的"翻译"在**所选引擎已配置**时可用（不再要求配置 AI）。
+- **同意**：AI 引擎沿用 `AiConsent`；机器翻译按引擎询问一次（对话框写明服务名和主机），记在 `TranslateConsentEngine`；只换密钥不重新询问，换引擎会重新询问。设置页的"测试"只发送 "Hello"，不询问。
+- **AI 内容标记**：`PinWindow.ShowAlternate(image, aiGenerated)`；`PinWindow.AlternateIsAiGenerated` / `ShowsAiContent` 供"举报 AI 内容"菜单项判断（机器翻译结果为 false）。
+- **未能验证**：没有真实 Key，未对任何服务做真实联网调用；请求格式、鉴权头、错误码均按官方文档实现并用假 HTTP 单测。百度标准版单次字符上限（按 1000 处理）和腾讯批量接口 2000 字符上限来自文档/SDK 说明，未实测。
+
 > 调研日期：2026-12-08。免费额度和注册门槛变化很快，实现前请按文末链接再核对。标 **【未核实】** 的条目是没能在官方页面上确认的，只来自第三方文章或经验。
 
 ## 1. 现状

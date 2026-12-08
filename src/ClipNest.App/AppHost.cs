@@ -49,11 +49,58 @@ public sealed class AppHost : IDisposable
         DataDirectory = ResolveDataDirectory();
     }
 
-    /// <summary>CLIPNEST_DATA lets tests and portable setups use another folder.</summary>
+    /// <summary>
+    /// CLIPNEST_DATA lets tests and portable setups use another folder. The Store build keeps its data in the package's
+    /// own LocalState folder (removed with the app); the GitHub build in %LocalAppData%\ClipNest.
+    /// </summary>
     internal static string ResolveDataDirectory() =>
         Environment.GetEnvironmentVariable("CLIPNEST_DATA") is { Length: > 0 } custom
             ? custom
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClipNest");
+            : AppEnvironment.PackageLocalFolder() ?? LegacyDataDirectory;
+
+    /// <summary>The GitHub build's data folder.</summary>
+    internal static string LegacyDataDirectory =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClipNest");
+
+    /// <summary>
+    /// Store build, first start: when the GitHub build's data exists and ours is still empty, offers to copy it over
+    /// (once: after either answer our folder has a database). Runs before any window, so the copied theme applies.
+    /// </summary>
+    internal static void OfferLegacyImport()
+    {
+        if (!AppEnvironment.IsPackaged || Environment.GetEnvironmentVariable("CLIPNEST_DATA") is { Length: > 0 }) return;
+        var target = ResolveDataDirectory();
+        var legacy = LegacyDataDirectory;
+        if (!DataFolderImport.ShouldOffer(legacy, target)) return;
+        Log.Initialize(Path.Combine(target, "logs"));
+        var language = "system";
+        try
+        {
+            language = new SettingsStore(Path.Combine(legacy, "settings.json")).Load().Language;
+        }
+        catch (Exception)
+        {
+            // keep "system"
+        }
+        Loc.Initialize(language);
+        if (!Platform.Capture.NativeDialogs.Confirm(0, Loc.Format("Import_LegacyBody", legacy), Loc.Get("Import_LegacyTitle")))
+        {
+            // Not asked again: this start creates clipnest.db in our folder. Settings are left to onboarding, so the
+            // startup checkbox shows the fresh-install default.
+            Log.Info("Legacy data import declined");
+            return;
+        }
+        try
+        {
+            var count = DataFolderImport.Copy(legacy, target);
+            Log.Info($"Imported {count} files from {legacy}");
+        }
+        catch (Exception e)
+        {
+            Log.Error("Legacy data import", e);
+            Platform.Capture.NativeDialogs.Info(0, Loc.Format("Import_LegacyFailed", e.Message), "ClipNest");
+        }
+    }
 
     /// <summary>The saved settings, readable before any window exists (theme and font, see <see cref="App"/>).</summary>
     public static AppSettings PeekSettings()
@@ -69,6 +116,9 @@ public sealed class AppHost : IDisposable
     }
 
     public string DataDirectory { get; }
+
+    /// <summary>settings.json was there at start (an earlier run, or written by the installer).</summary>
+    public bool SettingsFileExisted { get; private set; }
     public DispatcherQueue UI { get; private set; } = null!;
     public SettingsStore SettingsStore { get; private set; } = null!;
     public AppSettings Settings { get; private set; } = null!;
@@ -121,6 +171,7 @@ public sealed class AppHost : IDisposable
         Log.Info($"Starting ClipNest {typeof(AppHost).Assembly.GetName().Version} (sqlite {Data.Sqlite.SqliteConnection.LibVersion})");
 
         SettingsStore = new SettingsStore(Path.Combine(DataDirectory, "settings.json"));
+        SettingsFileExisted = File.Exists(SettingsStore.FilePath);
         Settings = SettingsStore.Load();
         Loc.Initialize(Settings.Language);
         ThemeManager.Initialize(Settings.Theme);
@@ -185,7 +236,9 @@ public sealed class AppHost : IDisposable
         if (imported)
             Tray.ShowNotification("ClipNest", Loc.Get("Notify_Imported"));
 
-        SyncStartupRegistration();
+        // Sign-in start changes Windows: nothing is registered before onboarding is finished (see OnboardingWindow).
+        if (FirstRun.MaySyncStartup(Settings)) SyncStartupRegistration();
+        if (AppEnvironment.IsPackaged) UI.TryEnqueue(DispatcherQueuePriority.Low, NoticeLegacyInstall);
 
         // Retention + orphan cleanup now and hourly, off the UI thread.
         _ = Task.Run(() => RunMaintenance(sweepOrphans: true));
@@ -360,9 +413,44 @@ public sealed class AppHost : IDisposable
 
     /// <summary>
     /// The elevated scheduled task is tied to one exe and the default data folder; a portable or test copy with its
-    /// own CLIPNEST_DATA can't use it.
+    /// own CLIPNEST_DATA can't use it. Never in the Store build: a packaged app does not create elevated tasks.
     /// </summary>
-    public static bool CanRunAsAdmin => Environment.GetEnvironmentVariable("CLIPNEST_DATA") is not { Length: > 0 };
+    public static bool CanRunAsAdmin =>
+        !AppEnvironment.IsPackaged && Environment.GetEnvironmentVariable("CLIPNEST_DATA") is not { Length: > 0 };
+
+    /// <summary>Store build: state of the startup task after the last read or change (shown in Settings).</summary>
+    public StartupTaskStatus StartupTaskStatus { get; private set; } = StartupTaskStatus.Unavailable;
+
+    /// <summary>The startup task's state was read or changed. Raised on the UI thread.</summary>
+    public event Action? StartupStatusChanged;
+
+    /// <summary>Store build: reads the startup task (the user may have changed it in Task Manager) and reports it.</summary>
+    public async Task RefreshStartupStatusAsync()
+    {
+        if (!AppEnvironment.IsPackaged) return;
+        StartupTaskStatus = await PackagedStartup.GetStatusAsync();
+        StartupStatusChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Store build, once: the GitHub build's Run entry still starts the old copy at sign-in (and it would take the
+    /// single-instance lock), so suggest uninstalling it. Nothing is changed for the user.
+    /// </summary>
+    private void NoticeLegacyInstall()
+    {
+        try
+        {
+            if (Settings.LegacyInstallNoticeShown || !StartupRegistration.IsEnabled()) return;
+            Settings.LegacyInstallNoticeShown = true;
+            SaveSettings();
+            Log.Info("GitHub build's Run entry found");
+            Platform.Capture.NativeDialogs.Info(0, Loc.Get("Notice_LegacyInstallBody"), Loc.Get("Notice_LegacyInstallTitle"));
+        }
+        catch (Exception e)
+        {
+            Log.Error("Legacy install check", e);
+        }
+    }
 
     private readonly Lock _startupGate = new();
 
@@ -373,6 +461,17 @@ public sealed class AppHost : IDisposable
     /// </summary>
     public void SyncStartupRegistration()
     {
+        if (AppEnvironment.IsPackaged)
+        {
+            // The Run key is virtualized for packaged apps; the manifest's startup task is the supported way.
+            var on = Settings.LaunchAtStartup;
+            UI.TryEnqueue(async () =>
+            {
+                StartupTaskStatus = await PackagedStartup.SetEnabledAsync(on);
+                StartupStatusChanged?.Invoke();
+            });
+            return;
+        }
         // A copy with its own data folder (portable, test build) must not take over the installed copy's
         // sign-in entry: both use the same Run value and task name.
         if (!CanRunAsAdmin) return;
@@ -408,6 +507,7 @@ public sealed class AppHost : IDisposable
     /// </summary>
     public bool SetRunAsAdmin(bool on)
     {
+        if (!CanRunAsAdmin) return false;
         Settings.RunAsAdmin = on;
         SaveSettings();
         if (on && !AdminLaunch.IsElevated)
@@ -426,6 +526,9 @@ public sealed class AppHost : IDisposable
     }
 
     public void SaveSettings() => SettingsStore.Save(Settings);
+
+    /// <summary>Opens a new GitHub issue for reporting AI output (policy 11.16). Nothing is attached automatically.</summary>
+    public void ReportAiContent(string where) => Platform.Shell.ShellLauncher.Open(ContentReport.IssueUrl(where));
 
     private bool OnMessage(uint msg, nint wParam, nint lParam, out nint result)
     {
@@ -885,6 +988,12 @@ public sealed class AppHost : IDisposable
 
     internal SettingsWindow? SettingsWindowForTests => _settingsWindow;
 
+    /// <summary>The sponsor section of the website (WeChat Pay / Alipay / GitHub Sponsors). Voluntary; unlocks nothing.</summary>
+    public const string SponsorUrl = "https://tsix2019.github.io/ClipNest/#sponsor";
+
+    public static void OpenSponsorPage() =>
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SponsorUrl) { UseShellExecute = true });
+
     public void OpenDataFolder() =>
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{DataDirectory}\"") { UseShellExecute = true });
 
@@ -921,6 +1030,7 @@ public sealed class AppHost : IDisposable
             pause,
             new TrayMenuItem(Loc.Get("Tray_IgnoreNext"), IgnoreNextCopy, Checked: _ignoreNext),
             new TrayMenuItem(Loc.Get("Tray_Settings"), OpenSettings),
+            new TrayMenuItem(Loc.Get("Tray_Sponsor"), OpenSponsorPage),
             TrayMenuItem.Separator,
             new TrayMenuItem(Loc.Get("Tray_Quit"), Quit),
         ];
@@ -1024,6 +1134,16 @@ public sealed class AppHost : IDisposable
 
     public void Restart()
     {
+        if (AppEnvironment.IsPackaged)
+        {
+            // A packaged exe can't simply be started by path; let the app model start the new instance.
+            var args = $"--restart-after {Environment.ProcessId}";
+            Dispose();
+            var reason = Microsoft.Windows.AppLifecycle.AppInstance.Restart(args); // returns only on failure
+            Log.Warn($"Restart failed: {reason}");
+            Application.Current.Exit();
+            return;
+        }
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ExePath, $"--restart-after {Environment.ProcessId}") { UseShellExecute = false });
         Quit();
     }

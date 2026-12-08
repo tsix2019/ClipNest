@@ -143,7 +143,7 @@ td:last-child { text-align: right; white-space: nowrap; }
 /* Sponsor */
 .sponsor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; max-width: 900px; margin: 0 auto; }
 .sponsor-grid .card { text-align: center; }
-.sponsor-grid .card img.qr { width: 180px; height: 180px; margin: 12px auto 0; border-radius: 12px; background: #fff; padding: 8px; }
+.sponsor-grid .card img.qr { width: 200px; max-width: 100%; height: auto; margin: 12px auto 0; border-radius: 12px; }
 .sponsor-note { text-align: center; color: var(--muted); font-size: 14px; margin-top: 24px; }
 
 /* FAQ */

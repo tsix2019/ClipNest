@@ -55,6 +55,17 @@ public sealed class SettingsStore(string path)
         s.WebSearches.RemoveAll(e => e is null || !e.IsValid);
         s.CustomCommands ??= [];
         s.CustomCommands.RemoveAll(c => c is null || !c.IsValid);
+        if (!Ai.TranslationEngines.IsKnown(s.TranslateEngine)) s.TranslateEngine = Ai.TranslationEngines.Ai;
+        s.TranslateConsentEngine ??= "";
+        s.AzureTranslatorKey ??= "";
+        s.AzureTranslatorRegion = (s.AzureTranslatorRegion ?? "").Trim();
+        s.DeepLKey ??= "";
+        s.GoogleTranslateKey ??= "";
+        s.BaiduAppId = (s.BaiduAppId ?? "").Trim();
+        s.BaiduSecret ??= "";
+        s.TencentSecretId ??= "";
+        s.TencentSecretKey ??= "";
+        if (string.IsNullOrWhiteSpace(s.TencentRegion)) s.TencentRegion = Ai.TranslationEngines.DefaultTencentRegion;
         s.FileIndexFolders ??= [];
         s.FileIndexFolders.RemoveAll(string.IsNullOrWhiteSpace);
         s.FileIndexExcludes ??= [];

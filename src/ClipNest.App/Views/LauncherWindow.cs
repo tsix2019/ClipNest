@@ -340,6 +340,10 @@ public sealed partial class LauncherWindow : Window
             {
                 _answer = text.ToString();
                 _footer.Text = Loc.Get("Launcher_AiDone");
+                var report = new HyperlinkButton { Content = Loc.Get("Ai_ReportContent"), FontSize = 12, Padding = new Thickness(0), Margin = new Thickness(20, 0, 20, 8) };
+                ToolTipService.SetToolTip(report, Loc.Get("Ai_ReportContentTip"));
+                report.Click += (_, _) => _host.ReportAiContent("AI launcher");
+                _rows.Children.Add(report);
             }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)

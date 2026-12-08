@@ -49,7 +49,7 @@
                 </NavigationViewItem>
             </NavigationView.MenuItems>
 
-            <ScrollViewer Padding="28,8,28,28">
+            <ScrollViewer x:Name="PageScroller" x:FieldModifier="internal" Padding="28,8,28,28">
                 <Grid MaxWidth="760" HorizontalAlignment="Stretch">
 
                     <!-- ===== General ===== -->

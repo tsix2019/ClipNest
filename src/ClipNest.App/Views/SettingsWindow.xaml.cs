@@ -1484,6 +1484,8 @@ public sealed partial class SettingsWindow : Window
 
     private void GitHub_Click(object sender, RoutedEventArgs e) => OpenUrl(UpdateChecker.RepositoryUrl);
 
+    private void Sponsor_Click(object sender, RoutedEventArgs e) => AppHost.OpenSponsorPage();
+
     private void SendEmail_Click(object sender, RoutedEventArgs e) => OpenUrl("mailto:" + ContactEmail);
 
     private void CopyEmail_Click(object sender, RoutedEventArgs e)

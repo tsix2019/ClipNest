@@ -441,6 +441,9 @@
                         <views:SettingRow Header="GitHub" x:Name="GitHubRow" Glyph="&#xE774;">
                             <Button Content="{l:Tr Key=Settings_OpenGitHub}" Click="GitHub_Click" />
                         </views:SettingRow>
+                        <views:SettingRow Header="{l:Tr Key=Settings_Sponsor}" Description="{l:Tr Key=Settings_SponsorDesc}" x:Name="SponsorRow" Glyph="&#xEB51;">
+                            <Button Content="{l:Tr Key=Settings_SponsorButton}" Click="Sponsor_Click" />
+                        </views:SettingRow>
                         <views:SettingRow Header="{l:Tr Key=Settings_Contact}" x:Name="ContactRow" Glyph="&#xE715;">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button Content="{l:Tr Key=Settings_CopyEmail}" Click="CopyEmail_Click" />

@@ -885,6 +885,12 @@ public sealed class AppHost : IDisposable
 
     internal SettingsWindow? SettingsWindowForTests => _settingsWindow;
 
+    /// <summary>The sponsor section of the website (WeChat Pay / Alipay / GitHub Sponsors). Voluntary; unlocks nothing.</summary>
+    public const string SponsorUrl = "https://tsix2019.github.io/ClipNest/#sponsor";
+
+    public static void OpenSponsorPage() =>
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SponsorUrl) { UseShellExecute = true });
+
     public void OpenDataFolder() =>
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{DataDirectory}\"") { UseShellExecute = true });
 
@@ -921,6 +927,7 @@ public sealed class AppHost : IDisposable
             pause,
             new TrayMenuItem(Loc.Get("Tray_IgnoreNext"), IgnoreNextCopy, Checked: _ignoreNext),
             new TrayMenuItem(Loc.Get("Tray_Settings"), OpenSettings),
+            new TrayMenuItem(Loc.Get("Tray_Sponsor"), OpenSponsorPage),
             TrayMenuItem.Separator,
             new TrayMenuItem(Loc.Get("Tray_Quit"), Quit),
         ];

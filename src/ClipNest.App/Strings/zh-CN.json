@@ -83,7 +83,7 @@
   "Tray_Tooltip": "ClipNest — {0}",
   "Tray_TooltipPaused": "ClipNest（已暂停记录）",
 
-  "Notify_Running": "ClipNest 正在后台运行，按 {0} 打开。",
+  "Notify_Running": "ClipNest 已启动，正在后台运行，按 {0} 打开。",
   "Notify_HotkeyFailedTitle": "快捷键不可用",
   "Notify_HotkeyFailed": "{0} 已被其他应用占用，请在设置中更换。",
   "Notify_CopiedTitle": "已复制到剪贴板",

@@ -14,14 +14,17 @@ internal sealed class AiService : IDisposable
 {
     private const int AskId = 1001;
     private const int TranslateId = 1002;
+    private const int ReportId = 1003;
 
     private readonly AppHost _host;
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<PinWindow, object> _aiTranslated = []; // pins showing AI output (policy 11.16)
 
     public AiService(AppHost host)
     {
         _host = host;
         host.Pins.MenuExtensions.Add((AskId, "Pin_AskAi", pin => Ask(pin.Current, pin.Lines), () => IsConfigured));
         host.Pins.MenuExtensions.Add((TranslateId, "Pin_Translate", pin => _ = TranslateAsync(pin.Current, default, pin), () => IsConfigured));
+        host.Pins.PinMenuExtensions.Add((ReportId, "Ai_ReportContent", _ => host.ReportAiContent("AI translation"), pin => _aiTranslated.TryGetValue(pin, out _)));
     }
 
     public AiClient Client { get; } = new();
@@ -101,6 +104,7 @@ internal sealed class AiService : IDisposable
             var translated = await Task.Run(() => TranslationRenderer.Render(image, blocks, texts));
             if (pin.IsClosed) return;
             pin.ShowAlternate(translated);
+            _aiTranslated.AddOrUpdate(pin, true);
             pin.Status = null;
         }
         catch (Exception e)

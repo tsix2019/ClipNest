@@ -37,13 +37,33 @@ public partial class App : Application
         };
     }
 
+    /// <summary>
+    /// Started by Windows at sign-in: the Run key adds --autostart (GitHub build); the Store build's startup task
+    /// passes no arguments, so ask the app model how we were activated.
+    /// </summary>
+    private static bool StartedAtSignIn()
+    {
+        if (Environment.GetCommandLineArgs().Contains(StartupRegistration.AutostartArgument)) return true;
+        if (!AppEnvironment.IsPackaged) return false;
+        try
+        {
+            return Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs().Kind
+                == Microsoft.Windows.AppLifecycle.ExtendedActivationKind.StartupTask;
+        }
+        catch (Exception e)
+        {
+            Log.Warn($"Reading the activation kind: {e.GetType().Name}: {e.Message}");
+            return false;
+        }
+    }
+
     public static AppHost Host => ((App)Current)._host!;
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         // Not in the constructor: changing application resources there takes the process down.
         AppFonts.Initialize(this, _font);
-        _host = new AppHost(autostart: Environment.GetCommandLineArgs().Contains(StartupRegistration.AutostartArgument));
+        _host = new AppHost(autostart: StartedAtSignIn());
         _host.Start();
     }
 }

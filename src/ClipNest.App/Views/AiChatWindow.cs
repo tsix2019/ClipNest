@@ -332,7 +332,10 @@ public sealed partial class AiChatWindow : Window
         {
             var copyAll = new HyperlinkButton { Content = Loc.Get("Ai_CopyAnswer"), Padding = new Thickness(0), FontSize = 12 };
             copyAll.Click += (_, _) => _host.Writer.Write(new ClipboardPayload { Text = text }, plainText: true);
-            panel.Children.Add(copyAll);
+            var report = new HyperlinkButton { Content = Loc.Get("Ai_ReportContent"), Padding = new Thickness(0), FontSize = 12 };
+            ToolTipService.SetToolTip(report, Loc.Get("Ai_ReportContentTip"));
+            report.Click += (_, _) => _host.ReportAiContent("AI chat");
+            panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Children = { copyAll, report } });
         }
         return panel;
     }

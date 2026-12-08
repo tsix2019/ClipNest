@@ -4,7 +4,7 @@ using static ClipNest.Platform.Native.User32;
 
 namespace ClipNest.Platform;
 
-/// <summary>"Launch at startup" via the per-user Run key.</summary>
+/// <summary>"Launch at startup" via the per-user Run key (GitHub build; the packaged build uses <see cref="PackagedStartup"/>).</summary>
 public static class StartupRegistration
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -23,6 +23,81 @@ public static class StartupRegistration
         if (enabled) key.SetValue(ValueName, $"\"{exePath}\" {AutostartArgument}");
         else key.DeleteValue(ValueName, throwOnMissingValue: false);
     }
+}
+
+/// <summary>What the packaged build's startup task (<c>windows.startupTask</c> in the package manifest) is doing.</summary>
+public enum StartupTaskStatus
+{
+    Disabled,
+    Enabled,
+
+    /// <summary>Turned off in Task Manager or Settings → Apps → Startup; only the user can turn it back on there.</summary>
+    DisabledByUser,
+
+    /// <summary>Turned off (or on) by group policy.</summary>
+    DisabledByPolicy,
+    EnabledByPolicy,
+
+    /// <summary>Not packaged, or the task could not be read.</summary>
+    Unavailable,
+}
+
+/// <summary>
+/// "Launch at startup" for the packaged (Microsoft Store) build: the startup task declared in the manifest. Writes to
+/// the Run key are virtualized for packaged apps, so they would never take effect.
+/// </summary>
+public static class PackagedStartup
+{
+    public const string TaskId = "ClipNestStartup";
+
+    public static async Task<StartupTaskStatus> GetStatusAsync()
+    {
+        if (!AppEnvironment.IsPackaged) return StartupTaskStatus.Unavailable;
+        try
+        {
+            var task = await Windows.ApplicationModel.StartupTask.GetAsync(TaskId);
+            return Map(task.State);
+        }
+        catch (Exception e)
+        {
+            Log.Warn($"Reading the startup task: {e.GetType().Name}: {e.Message}");
+            return StartupTaskStatus.Unavailable;
+        }
+    }
+
+    /// <summary>Enables or disables the task; returns the resulting status (a user's "disabled" choice is never overridden).</summary>
+    public static async Task<StartupTaskStatus> SetEnabledAsync(bool enabled)
+    {
+        if (!AppEnvironment.IsPackaged) return StartupTaskStatus.Unavailable;
+        try
+        {
+            var task = await Windows.ApplicationModel.StartupTask.GetAsync(TaskId);
+            if (enabled)
+            {
+                // No consent dialog for packaged desktop apps; the caller only gets here after the user agreed.
+                if (task.State == Windows.ApplicationModel.StartupTaskState.Disabled) return Map(await task.RequestEnableAsync());
+            }
+            else if (task.State == Windows.ApplicationModel.StartupTaskState.Enabled)
+            {
+                task.Disable();
+            }
+            return Map(task.State);
+        }
+        catch (Exception e)
+        {
+            Log.Warn($"Changing the startup task: {e.GetType().Name}: {e.Message}");
+            return StartupTaskStatus.Unavailable;
+        }
+    }
+
+    private static StartupTaskStatus Map(Windows.ApplicationModel.StartupTaskState state) => state switch
+    {
+        Windows.ApplicationModel.StartupTaskState.Enabled => StartupTaskStatus.Enabled,
+        Windows.ApplicationModel.StartupTaskState.DisabledByUser => StartupTaskStatus.DisabledByUser,
+        Windows.ApplicationModel.StartupTaskState.DisabledByPolicy => StartupTaskStatus.DisabledByPolicy,
+        Windows.ApplicationModel.StartupTaskState.EnabledByPolicy => StartupTaskStatus.EnabledByPolicy,
+        _ => StartupTaskStatus.Disabled,
+    };
 }
 
 /// <summary>Ensures one ClipNest per user session; a second launch asks the first to show its panel.</summary>

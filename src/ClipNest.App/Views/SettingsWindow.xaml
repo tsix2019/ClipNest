@@ -77,7 +77,7 @@
                             </InfoBar.ActionButton>
                         </InfoBar>
 
-                        <views:SettingRow Header="{l:Tr Key=Settings_Startup}" Glyph="&#xE7E8;">
+                        <views:SettingRow x:Name="StartupRow" Header="{l:Tr Key=Settings_Startup}" Glyph="&#xE7E8;">
                             <ToggleSwitch x:Name="StartupToggle" Toggled="StartupToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
                         </views:SettingRow>
 
@@ -138,7 +138,7 @@
                         <views:SettingRow Header="{l:Tr Key=Settings_WinV}" Description="{l:Tr Key=Settings_WinVDesc}" Glyph="&#xE77F;">
                             <ToggleSwitch x:Name="WinVToggle" Toggled="WinVToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
                         </views:SettingRow>
-                        <views:SettingRow Header="{l:Tr Key=Settings_RunAsAdmin}" Description="{l:Tr Key=Settings_RunAsAdminDesc}" Glyph="&#xE7EF;">
+                        <views:SettingRow x:Name="AdminRow" Header="{l:Tr Key=Settings_RunAsAdmin}" Description="{l:Tr Key=Settings_RunAsAdminDesc}" Glyph="&#xE7EF;">
                             <ToggleSwitch x:Name="AdminToggle" Toggled="AdminToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
                         </views:SettingRow>
 
@@ -315,6 +315,10 @@
                         </StackPanel>
 
                         <InfoBar IsOpen="True" IsClosable="False" Severity="Informational" Margin="0,16,0,0" Message="{l:Tr Key=Settings_AiPrivacy}" />
+                        <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
+                            <Button x:Name="AiRevokeButton" Content="{l:Tr Key=Settings_AiRevoke}" Click="AiRevoke_Click" />
+                            <HyperlinkButton Content="{l:Tr Key=Ai_ReportContent}" Click="AiReport_Click" />
+                        </StackPanel>
                     </StackPanel>
 
                     <!-- ===== Privacy ===== -->

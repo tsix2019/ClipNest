@@ -123,4 +123,25 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(["node_modules"], s.FileIndexExcludes);
         Assert.Equal(["files"], s.LauncherDisabledSources);
     }
+
+    [Fact]
+    public void Launch_at_startup_is_off_until_the_user_agrees()
+    {
+        Assert.False(new SettingsStore(_path).Load().LaunchAtStartup); // no file: a fresh install
+        File.WriteAllText(_path, """{ "LaunchAtStartup": true, "FetchLinkTitles": false }"""); // written by the installer
+        var s = new SettingsStore(_path).Load();
+        Assert.True(s.LaunchAtStartup);
+        Assert.False(s.FetchLinkTitles);
+        Assert.False(s.OnboardingDone);
+    }
+
+    [Fact]
+    public void Existing_settings_keep_launch_at_startup()
+    {
+        var store = new SettingsStore(_path);
+        var s = store.Load();
+        s.LaunchAtStartup = true;
+        store.Save(s);
+        Assert.True(new SettingsStore(_path).Load().LaunchAtStartup);
+    }
 }

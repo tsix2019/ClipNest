@@ -29,7 +29,7 @@ public sealed class Enricher : IDisposable
     public void Enqueue(ClipItem item)
     {
         if (item.Kind == ClipKind.Image && _host.Settings.OcrImages && item.OcrText is null
-            || item.Kind == ClipKind.Link && _host.Settings.FetchLinkTitles && item.LinkTitle is null)
+            || item.Kind == ClipKind.Link && _host.Settings.FetchLinkTitles && _host.Settings.OnboardingDone && item.LinkTitle is null)
         {
             _queue.Writer.TryWrite(item);
         }
@@ -77,7 +77,7 @@ public sealed class Enricher : IDisposable
             // Re-read: the user may have renamed or reused the item while OCR ran.
             if (_host.Repository.Get(current.Id) is { } fresh) _host.NotifyItemChanged(fresh);
         }
-        else if (current.Kind == ClipKind.Link && current.LinkTitle is null && _host.Settings.FetchLinkTitles && current.Text is { } url)
+        else if (current.Kind == ClipKind.Link && current.LinkTitle is null && _host.Settings.FetchLinkTitles && _host.Settings.OnboardingDone && current.Text is { } url)
         {
             var title = await _links.Value.FetchAsync(url, _stop.Token);
             _host.Repository.SetLinkTitle(current.Id, title ?? "");

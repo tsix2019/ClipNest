@@ -8,6 +8,10 @@ public static class NativeDialogs
     /// <summary>A Yes/No question; true for Yes.</summary>
     public static bool Confirm(nint owner, string text, string caption) =>
         Native.User32.MessageBoxW(owner, text, caption, 0x4 /* MB_YESNO */ | 0x40 /* MB_ICONINFORMATION */ | 0x40000 /* MB_TOPMOST */) == 6;
+
+    /// <summary>An information message with an OK button.</summary>
+    public static void Info(nint owner, string text, string caption) =>
+        Native.User32.MessageBoxW(owner, text, caption, 0x40 /* MB_ICONINFORMATION */ | 0x40000 /* MB_TOPMOST */);
 }
 
 /// <summary>The classic Save As dialog (works from a plain Win32 owner such as the capture overlay).</summary>

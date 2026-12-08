@@ -11,7 +11,11 @@ public sealed class AppSettings
     /// <summary>"system", "light" or "dark".</summary>
     public string Theme { get; set; } = "system";
 
-    public bool LaunchAtStartup { get; set; } = true;
+    /// <summary>
+    /// Off until the user agrees (onboarding or Settings). Existing settings files keep their stored value; the
+    /// GitHub installer writes the choice made in its wizard.
+    /// </summary>
+    public bool LaunchAtStartup { get; set; }
     public RetentionPeriod Retention { get; set; } = RetentionPeriod.Month;
 
     /// <summary>True: Enter pastes into the previously active app. False: only copies to the clipboard.</summary>
@@ -163,6 +167,9 @@ public sealed class AppSettings
     public bool DialogJumpFromClips { get; set; } = true;
 
     public bool OnboardingDone { get; set; }
+
+    /// <summary>Store build: the "uninstall the GitHub version" notice was shown once.</summary>
+    public bool LegacyInstallNoticeShown { get; set; }
 
     public bool IsIgnored(string? exePath) =>
         exePath is not null && IgnoredApps.Exists(p => string.Equals(p, exePath, StringComparison.OrdinalIgnoreCase));

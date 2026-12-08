@@ -249,7 +249,7 @@
 | R3 | `LaunchAtStartup` 新装默认 **false**（已有 settings.json 保持原值）。引导页改为两个复选框：“登录 Windows 时自动启动”（新装默认勾选；Inno 安装器写入的值会原样预选）和 “获取链接标题”（附一句说明）；点 “开始使用” 才应用；点 X 关闭保留已存的值（新装即为关）。`OnboardingDone == false` 时启动不做任何启动项注册。打包时改用 `StartupTask`（`ClipNestStartup`，清单里 `Enabled="false"`），设置页显示 “已在任务管理器中禁用” / “由组策略控制”；由启动任务拉起时按 `ExtendedActivationKind.StartupTask` 判断为静默启动 | `Core/Settings/FirstRun.cs`、`OnboardingWindow.cs`、`PackagedStartup`（`SystemServices.cs`）、`App.xaml.cs`、`AppHost.cs` |
 | R4 | 打包时隐藏 “检查更新” 整行（含 Releases 链接）；“GitHub” 源码链接保留 | `SettingsWindow.xaml.cs` |
 | R5 | 仍默认开，但同意在引导页完成，引导完成前不联网取标题；跳过 localhost、回环/私有/链路本地/CGNAT/ULA/组播地址、不带点的主机名和 `.local/.localhost/.internal/.lan/.home.arpa/.intranet/.corp/.localdomain`；重定向逐跳检查；域名解析到内网地址也跳过；UA 版本号改为真实版本；隐私政策补充 “不访问本机/局域网/内网地址” | `LinkTitleFetcher.IsPublicHost/IsPublicAddress`、`Enricher.cs`、`site/privacy.html` |
-| R6 | 打包时数据目录 = `ApplicationData.Current.LocalFolder`（`CLIPNEST_DATA` 仍优先）。首次运行若真实 `%LocalAppData%\ClipNest` 有数据而自己的目录为空，弹确认框一次性复制（先复制到临时子目录再移入，跳过 logs，不修改、不删除旧目录）；拒绝后写入默认 settings.json，不再询问 | `AppHost.OfferLegacyImport`、`Data/DataFolderImport.cs`、`Program.cs` |
+| R6 | 打包时数据目录 = `ApplicationData.Current.LocalFolder`（`CLIPNEST_DATA` 仍优先）。首次运行若真实 `%LocalAppData%\ClipNest` 有数据而自己的目录为空，弹确认框一次性复制（先复制到临时子目录再移入，跳过 logs，不修改、不删除旧目录）；拒绝后本次启动会建立自己的数据库，之后不再询问 | `AppHost.OfferLegacyImport`、`Data/DataFolderImport.cs`、`Program.cs` |
 | R11 | 设置 → AI 页 “撤回同意并清除密钥”：`AiConsent=false`、删除保存的（DPAPI 加密）Key | `SettingsWindow.xaml(.cs)` |
 | R13 | 打包时自重启用 `AppInstance.Restart("--restart-after <pid>")`。启动器拉起的程序、`dopusrt.exe` 是否被包环境虚拟化**仍需真机实测**（见上文 R13 建议 2、3） | `AppHost.Restart` |
 | R14 | 清单含 `windows.appExecutionAlias`（`clipnest.exe`） | `packaging/Package.appxmanifest` |

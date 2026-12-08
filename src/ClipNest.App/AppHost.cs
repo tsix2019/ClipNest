@@ -64,7 +64,7 @@ public sealed class AppHost : IDisposable
 
     /// <summary>
     /// Store build, first start: when the GitHub build's data exists and ours is still empty, offers to copy it over
-    /// (once: after either answer our folder has settings). Runs before any window, so the copied theme applies.
+    /// (once: after either answer our folder has a database). Runs before any window, so the copied theme applies.
     /// </summary>
     internal static void OfferLegacyImport()
     {
@@ -85,8 +85,9 @@ public sealed class AppHost : IDisposable
         Loc.Initialize(language);
         if (!Platform.Capture.NativeDialogs.Confirm(0, Loc.Format("Import_LegacyBody", legacy), Loc.Get("Import_LegacyTitle")))
         {
+            // Not asked again: this start creates clipnest.db in our folder. Settings are left to onboarding, so the
+            // startup checkbox shows the fresh-install default.
             Log.Info("Legacy data import declined");
-            new SettingsStore(Path.Combine(target, "settings.json")).Save(new AppSettings()); // don't ask again
             return;
         }
         try

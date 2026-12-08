@@ -46,7 +46,7 @@ public sealed partial class DialogJumpBar : Window
         row.Children.Add(_buttons);
         row.Children.Add(_message);
         Content = row;
-        ThemeManager.Register(this);
+        ThemeManager.RegisterPopup(this);
     }
 
     public void Show(nint dialog, IReadOnlyList<string> folders, int highlighted)

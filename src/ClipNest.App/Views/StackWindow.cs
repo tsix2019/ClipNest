@@ -76,7 +76,7 @@ public sealed partial class StackWindow : Window
         Grid.SetRow(scroll, 1);
         root.Children.Add(scroll);
         Content = root;
-        ThemeManager.Register(this);
+        ThemeManager.RegisterPopup(this);
         ThemeManager.Changed += Rebuild;
         Closed += (_, _) => ThemeManager.Changed -= Rebuild;
 

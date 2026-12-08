@@ -171,11 +171,17 @@ public static class WindowStyler
         Dwmapi.DwmSetWindowAttribute(hwnd, Dwmapi.DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
     }
 
-    /// <summary>Removes the 1px accent border Windows 11 draws around windows.</summary>
-    public static void HideBorder(nint hwnd)
+    /// <summary>
+    /// Colors the 1px border Windows 11 draws around every window, borderless ones included. Its default is a
+    /// light grey that glares around a dark popup. <paramref name="rgb"/> is 0xRRGGBB; null restores the
+    /// system default (light theme, high contrast). Ignored on Windows 10.
+    /// </summary>
+    public static void SetBorderColor(nint hwnd, uint? rgb)
     {
-        var none = Dwmapi.DWMWA_COLOR_NONE;
-        Dwmapi.DwmSetWindowAttribute(hwnd, Dwmapi.DWMWA_BORDER_COLOR, ref none, sizeof(uint));
+        var color = rgb is { } c
+            ? ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF) // COLORREF is 0x00BBGGRR
+            : Dwmapi.DWMWA_COLOR_DEFAULT;
+        Dwmapi.DwmSetWindowAttribute(hwnd, Dwmapi.DWMWA_BORDER_COLOR, ref color, sizeof(uint));
     }
 
     /// <summary>Keeps the window out of screenshots, recordings and screen sharing.</summary>

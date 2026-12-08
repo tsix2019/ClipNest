@@ -152,16 +152,38 @@ public static class WindowStyler
     /// Strips the frame styles a borderless WinUI window keeps (WS_DLGFRAME, window edge). Otherwise Windows
     /// draws a light 1px frame just inside the rounded corners, which glares on a dark theme.
     /// </summary>
-    public static void RemoveFrame(nint hwnd)
+    public static unsafe void RemoveFrame(nint hwnd)
     {
         var style = GetWindowLongPtr(hwnd, GWL_STYLE);
         var ex = GetWindowLongPtr(hwnd, GWL_EXSTYLE);
         var newStyle = style & ~(WS_CAPTION | WS_THICKFRAME);
         var newEx = ex & ~(WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE);
-        if (newStyle == style && newEx == ex) return;
+        // Even with the styles gone, a 1px light non-client strip survived inside the rounded DWM border
+        // (and showed as light wedges in the corners). Answering WM_NCCALCSIZE with "no frame" makes the
+        // client area, and with it the backdrop, cover the whole window.
+        var firstTime = !FramelessWindows.ContainsKey(hwnd);
+        if (firstTime) FramelessWindows[hwnd] = SetWindowLongPtr(hwnd, GWLP_WNDPROC, (nint)(delegate* unmanaged<nint, uint, nint, nint, nint>)&FramelessProc);
+        if (!firstTime && newStyle == style && newEx == ex) return;
         SetWindowLongPtr(hwnd, GWL_STYLE, newStyle);
         SetWindowLongPtr(hwnd, GWL_EXSTYLE, newEx);
         SetWindowPos(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+
+    private const uint WM_NCCALCSIZE = 0x0083;
+    private const uint WM_NCDESTROY = 0x0082;
+    private static readonly Dictionary<nint, nint> FramelessWindows = []; // hwnd -> previous window procedure
+
+    [System.Runtime.InteropServices.UnmanagedCallersOnly]
+    private static nint FramelessProc(nint hwnd, uint msg, nint wParam, nint lParam)
+    {
+        if (!FramelessWindows.TryGetValue(hwnd, out var prev)) return 0;
+        if (msg == WM_NCCALCSIZE && wParam != 0) return 0; // client rect = window rect: no frame strip left
+        if (msg == WM_NCDESTROY)
+        {
+            SetWindowLongPtr(hwnd, GWLP_WNDPROC, prev);
+            FramelessWindows.Remove(hwnd);
+        }
+        return CallWindowProc(prev, hwnd, msg, wParam, lParam);
     }
 
     /// <summary>Windows 11 rounded corners; ignored on Windows 10.</summary>

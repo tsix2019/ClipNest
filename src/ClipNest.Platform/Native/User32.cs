@@ -216,6 +216,8 @@ internal static unsafe partial class User32
 
     [LibraryImport(Lib, EntryPoint = "GetWindowLongPtrW")] public static partial nint GetWindowLongPtr(nint hwnd, int index);
     [LibraryImport(Lib, EntryPoint = "SetWindowLongPtrW")] public static partial nint SetWindowLongPtr(nint hwnd, int index, nint value);
+    [LibraryImport(Lib, EntryPoint = "CallWindowProcW")] public static partial nint CallWindowProc(nint prev, nint hwnd, uint msg, nint wParam, nint lParam);
+    public const int GWLP_WNDPROC = -4;
     [LibraryImport(Lib)][return: MarshalAs(UnmanagedType.Bool)] public static partial bool SetWindowPos(nint hwnd, nint insertAfter, int x, int y, int cx, int cy, uint flags);
 
     public const nint WS_CAPTION = 0x00C00000; // WS_BORDER | WS_DLGFRAME

@@ -51,8 +51,11 @@ public sealed record CaptureOptions
     /// <summary>Toolbar and label colors (light or dark, following the app).</summary>
     public CaptureTheme Theme { get; init; } = CaptureTheme.Dark;
 
-    /// <summary>"Ask AI" and "Translate" are available (an AI service is configured).</summary>
+    /// <summary>"Ask AI" is available (an AI service is configured).</summary>
     public bool AiEnabled { get; init; }
+
+    /// <summary>"Translate" is available (the selected translation engine is configured: the AI service or a translation service).</summary>
+    public bool TranslateEnabled { get; init; }
 
     /// <summary>OCR with word positions (auto-redact); null hides the button.</summary>
     public Func<byte[], int, int, Task<IReadOnlyList<OcrLine>>>? Recognize { get; init; }
@@ -385,7 +388,8 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
         ToolbarCommand.Pin => _options.PinEnabled,
         ToolbarCommand.Redact => _options.Recognize is not null && !_redacting,
         ToolbarCommand.Watermark => !string.IsNullOrWhiteSpace(_options.WatermarkText),
-        ToolbarCommand.Ask or ToolbarCommand.Translate => _options.AiEnabled,
+        ToolbarCommand.Ask => _options.AiEnabled,
+        ToolbarCommand.Translate => _options.TranslateEnabled,
         _ => true,
     };
 
@@ -1039,7 +1043,7 @@ public sealed class CaptureSession : IOverlayInput, IDisposable
                 if (_options.AiEnabled) Finish(CaptureAction.Ask);
                 return;
             case ToolbarCommand.Translate:
-                if (_options.AiEnabled) Finish(CaptureAction.Translate);
+                if (_options.TranslateEnabled) Finish(CaptureAction.Translate);
                 return;
             case ToolbarCommand.Scroll:
                 Finish(CaptureAction.Scroll);

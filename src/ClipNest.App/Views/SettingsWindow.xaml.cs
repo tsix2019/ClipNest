@@ -132,6 +132,7 @@ public sealed partial class SettingsWindow : Window
         MagnifierToggle.IsOn = s.ShowMagnifier;
         CaptureKeysHelp.Text = Loc.Get("Settings_CaptureKeysHelp");
         LoadAi(s);
+        LoadTranslation(s);
         LoadLauncher(s);
         KeysHelp.Text = Loc.Get("Settings_KeysHelp");
 

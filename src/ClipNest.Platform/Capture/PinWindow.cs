@@ -131,14 +131,22 @@ public sealed unsafe class PinWindow : IDisposable
 
     /// <summary>
     /// Shows <paramref name="image"/> (same size, e.g. a translation) and keeps the current one as the alternate the
-    /// menu can switch back to.
+    /// menu can switch back to. <paramref name="aiGenerated"/>: the image's text was written by a generative AI model
+    /// (not machine translation), see <see cref="ShowsAiContent"/>.
     /// </summary>
-    public void ShowAlternate(PinImage image)
+    public void ShowAlternate(PinImage image, bool aiGenerated = false)
     {
         _alternate = Current;
         Replace(image);
         _swapped = true;
+        AlternateIsAiGenerated = aiGenerated;
     }
+
+    /// <summary>The translation this pin holds came from a generative AI model (false for machine translation or none).</summary>
+    public bool AlternateIsAiGenerated { get; private set; }
+
+    /// <summary>The pin currently shows AI-generated content (e.g. for a "report AI content" menu item).</summary>
+    public bool ShowsAiContent => _swapped && AlternateIsAiGenerated;
 
     private void SwapAlternate()
     {

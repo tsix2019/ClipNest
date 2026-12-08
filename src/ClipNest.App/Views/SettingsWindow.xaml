@@ -319,6 +319,58 @@
                             <Button x:Name="AiRevokeButton" Content="{l:Tr Key=Settings_AiRevoke}" Click="AiRevoke_Click" />
                             <HyperlinkButton Content="{l:Tr Key=Ai_ReportContent}" Click="AiReport_Click" />
                         </StackPanel>
+
+                        <!-- ===== Screenshot translation engines (code: SettingsWindow.Translation.cs) ===== -->
+                        <TextBlock Text="{l:Tr Key=Settings_TranslateSection}" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,24,0,6" />
+                        <TextBlock Text="{l:Tr Key=Settings_TranslateIntro}" TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,8" />
+                        <views:SettingRow Header="{l:Tr Key=Settings_TranslateEngine}" Description="{l:Tr Key=Settings_TranslateEngineDesc}" Glyph="&#xF2B7;">
+                            <ComboBox x:Name="TranslateEngineBox" Width="300" SelectionChanged="TranslateEngineBox_SelectionChanged" />
+                        </views:SettingRow>
+                        <StackPanel x:Name="AzureFields" Spacing="6" Visibility="Collapsed">
+                            <views:SettingRow Header="{l:Tr Key=Settings_AzureKey}" Description="{l:Tr Key=Settings_TranslateKeyDesc}" Glyph="&#xE8D7;">
+                                <PasswordBox x:Name="AzureKeyBox" Width="320" LostFocus="TranslateField_LostFocus" />
+                            </views:SettingRow>
+                            <views:SettingRow Header="{l:Tr Key=Settings_AzureRegion}" Description="{l:Tr Key=Settings_AzureRegionDesc}" Glyph="&#xE909;">
+                                <TextBox x:Name="AzureRegionBox" Width="320" PlaceholderText="global" LostFocus="TranslateField_LostFocus" />
+                            </views:SettingRow>
+                        </StackPanel>
+                        <StackPanel x:Name="DeepLFields" Spacing="6" Visibility="Collapsed">
+                            <views:SettingRow Header="{l:Tr Key=Settings_DeepLKey}" Description="{l:Tr Key=Settings_DeepLKeyDesc}" Glyph="&#xE8D7;">
+                                <PasswordBox x:Name="DeepLKeyBox" Width="320" LostFocus="TranslateField_LostFocus" />
+                            </views:SettingRow>
+                        </StackPanel>
+                        <StackPanel x:Name="GoogleFields" Spacing="6" Visibility="Collapsed">
+                            <views:SettingRow Header="{l:Tr Key=Settings_GoogleKey}" Description="{l:Tr Key=Settings_GoogleKeyDesc}" Glyph="&#xE8D7;">
+                                <PasswordBox x:Name="GoogleKeyBox" Width="320" LostFocus="TranslateField_LostFocus" />
+                            </views:SettingRow>
+                        </StackPanel>
+                        <StackPanel x:Name="BaiduFields" Spacing="6" Visibility="Collapsed">
+                            <views:SettingRow Header="{l:Tr Key=Settings_BaiduAppId}" Glyph="&#xE8D4;">
+                                <TextBox x:Name="BaiduAppIdBox" Width="320" LostFocus="TranslateField_LostFocus" />
+                            </views:SettingRow>
+                            <views:SettingRow Header="{l:Tr Key=Settings_BaiduSecret}" Description="{l:Tr Key=Settings_TranslateKeyDesc}" Glyph="&#xE8D7;">
+                                <PasswordBox x:Name="BaiduSecretBox" Width="320" LostFocus="TranslateField_LostFocus" />
+                            </views:SettingRow>
+                        </StackPanel>
+                        <StackPanel x:Name="TencentFields" Spacing="6" Visibility="Collapsed">
+                            <views:SettingRow Header="{l:Tr Key=Settings_TencentSecretId}" Glyph="&#xE8D4;">
+                                <PasswordBox x:Name="TencentSecretIdBox" Width="320" LostFocus="TranslateField_LostFocus" />
+                            </views:SettingRow>
+                            <views:SettingRow Header="{l:Tr Key=Settings_TencentSecretKey}" Description="{l:Tr Key=Settings_TranslateKeyDesc}" Glyph="&#xE8D7;">
+                                <PasswordBox x:Name="TencentSecretKeyBox" Width="320" LostFocus="TranslateField_LostFocus" />
+                            </views:SettingRow>
+                            <views:SettingRow Header="{l:Tr Key=Settings_TencentRegion}" Description="{l:Tr Key=Settings_TencentRegionDesc}" Glyph="&#xE909;">
+                                <TextBox x:Name="TencentRegionBox" Width="320" PlaceholderText="ap-guangzhou" LostFocus="TranslateField_LostFocus" />
+                            </views:SettingRow>
+                        </StackPanel>
+                        <TextBlock x:Name="TranslateHint" TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,0" />
+                        <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
+                            <Button x:Name="TranslateTestButton" Content="{l:Tr Key=Settings_TranslateTest}" Click="TranslateTestButton_Click" />
+                            <HyperlinkButton x:Name="TranslateKeyLink" Content="{l:Tr Key=Settings_TranslateGetKey}" Click="TranslateKeyLink_Click" />
+                            <ProgressRing x:Name="TranslateTestProgress" Width="18" Height="18" IsActive="False" />
+                            <TextBlock x:Name="TranslateTestResult" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="420" />
+                        </StackPanel>
+                        <!-- ===== end of screenshot translation engines ===== -->
                     </StackPanel>
 
                     <!-- ===== Privacy ===== -->
@@ -392,6 +444,9 @@
                         </views:SettingRow>
                         <views:SettingRow Header="GitHub" x:Name="GitHubRow" Glyph="&#xE774;">
                             <Button Content="{l:Tr Key=Settings_OpenGitHub}" Click="GitHub_Click" />
+                        </views:SettingRow>
+                        <views:SettingRow Header="{l:Tr Key=Settings_Sponsor}" Description="{l:Tr Key=Settings_SponsorDesc}" x:Name="SponsorRow" Glyph="&#xEB51;">
+                            <Button Content="{l:Tr Key=Settings_SponsorButton}" Click="Sponsor_Click" />
                         </views:SettingRow>
                         <views:SettingRow Header="{l:Tr Key=Settings_Contact}" x:Name="ContactRow" Glyph="&#xE715;">
                             <StackPanel Orientation="Horizontal" Spacing="8">

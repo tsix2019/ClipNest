@@ -78,6 +78,46 @@ public sealed class AppSettings
     /// <summary>Models the service offers (fetched with the key), for the model pickers.</summary>
     public List<string> AiModels { get; set; } = [];
 
+    // ---------- screenshot translation engines ----------
+
+    /// <summary>
+    /// Who translates screenshots: "ai" (the AI service above), "azure", "deepl", "google", "baidu" or "tencent"
+    /// (see <see cref="Ai.TranslationEngines"/>). Fields marked DPAPI hold Windows-encrypted text like <see cref="AiKey"/>.
+    /// </summary>
+    public string TranslateEngine { get; set; } = "ai";
+
+    /// <summary>The machine translation engine the user agreed to send recognized text to (asked again for another engine).</summary>
+    public string TranslateConsentEngine { get; set; } = "";
+
+    /// <summary>Azure AI Translator key (DPAPI).</summary>
+    public string AzureTranslatorKey { get; set; } = "";
+
+    /// <summary>Azure resource region such as "eastasia"; empty for a global resource.</summary>
+    public string AzureTranslatorRegion { get; set; } = "";
+
+    /// <summary>DeepL API key (DPAPI); Free keys end in ":fx".</summary>
+    public string DeepLKey { get; set; } = "";
+
+    /// <summary>Google Cloud API key for Cloud Translation Basic (DPAPI).</summary>
+    public string GoogleTranslateKey { get; set; } = "";
+
+    /// <summary>Baidu Translate APP ID (not secret).</summary>
+    public string BaiduAppId { get; set; } = "";
+
+    /// <summary>Baidu Translate secret key (DPAPI).</summary>
+    public string BaiduSecret { get; set; } = "";
+
+    /// <summary>Tencent Cloud SecretId (DPAPI).</summary>
+    public string TencentSecretId { get; set; } = "";
+
+    /// <summary>Tencent Cloud SecretKey (DPAPI).</summary>
+    public string TencentSecretKey { get; set; } = "";
+
+    /// <summary>Tencent Cloud region for machine translation.</summary>
+    public string TencentRegion { get; set; } = "ap-guangzhou";
+
+    // ---------- end of screenshot translation engines ----------
+
     /// <summary>Seconds a delayed screenshot waits (tray menu, delayed-capture hotkey).</summary>
     public int CaptureDelaySeconds { get; set; } = 3;
 

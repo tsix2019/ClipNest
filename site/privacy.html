@@ -65,6 +65,7 @@
   <ul>
     <li>发送的内容：你选中的截图图片（或从中识别出的文字），以及你输入的问题。</li>
     <li>第一次发送前，本软件会明确告诉你内容将发往哪个服务地址并征求你的同意；更换服务地址后会再次询问。</li>
+    <li><b>原位翻译</b>可以在 <b>设置 → AI → 截图翻译</b> 中改用你自己注册的机器翻译服务（微软 Azure 翻译、DeepL、Google Cloud Translation、百度翻译、腾讯云机器翻译）。这时只有截图中在本机识别出的<b>文字</b>（不是图片）会发送到你选择的翻译服务；第一次发送前同样会告诉你服务名称和地址并征求同意，更换翻译服务后会再次询问。翻译服务的密钥同样用 DPAPI 加密保存在本机。</li>
     <li>这些内容由你选择的服务商按照<b>其自己的隐私政策</b>处理，与本软件开发者无关。请在使用前阅读该服务商的条款。</li>
     <li>API Key 使用 Windows 数据保护（DPAPI）加密后保存在本机，只有你的 Windows 账户能解密。</li>
     <li>AI 生成的内容可能不准确。如发现不当内容，可通过下文的联系方式反馈。</li>
@@ -148,6 +149,7 @@
   <ul>
     <li>What is sent: the screenshot you selected (or the text recognized in it) and the question you type.</li>
     <li>Before the first request, the app tells you which service address will receive the content and asks for your consent. It asks again if you change the address.</li>
+    <li><b>Translate</b> can instead use a machine translation service you sign up for yourself (Microsoft Azure Translator, DeepL, Google Cloud Translation, Baidu Translate or Tencent Cloud Machine Translation), chosen in <b>Settings → AI → Screenshot translation</b>. Then only the <b>text</b> recognized on your PC (not the image) is sent to that translation service. Before the first request the app names the service and its address and asks for your consent, and it asks again if you switch to another translation service. Its keys are also encrypted with DPAPI and stored on your PC.</li>
     <li>That content is handled by your chosen provider under <b>its own privacy policy</b>, not by the developer of this app. Please read your provider's terms.</li>
     <li>API keys are encrypted with Windows Data Protection (DPAPI) and stored on your PC, readable only by your Windows account.</li>
     <li>AI-generated content can be inaccurate. You can report inappropriate content using the contact below.</li>

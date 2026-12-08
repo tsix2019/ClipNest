@@ -138,6 +138,7 @@ public sealed partial class SettingsWindow : Window
         MagnifierToggle.IsOn = s.ShowMagnifier;
         CaptureKeysHelp.Text = Loc.Get("Settings_CaptureKeysHelp");
         LoadAi(s);
+        LoadTranslation(s);
         LoadLauncher(s);
         KeysHelp.Text = Loc.Get("Settings_KeysHelp");
 
@@ -1179,6 +1180,7 @@ public sealed partial class SettingsWindow : Window
     {
         _host.Settings.AiConsent = false;
         _host.Settings.AiKey = "";
+        _host.Settings.TranslateConsentEngine = ""; // machine-translation consent too (policy 10.5.2)
         Save();
         var was = _loading;
         _loading = true;
@@ -1527,6 +1529,8 @@ public sealed partial class SettingsWindow : Window
     private void UpdateLink_Click(object sender, RoutedEventArgs e) => OpenUrl(_updateUrl ?? UpdateChecker.ReleasesUrl);
 
     private void GitHub_Click(object sender, RoutedEventArgs e) => OpenUrl(UpdateChecker.RepositoryUrl);
+
+    private void Sponsor_Click(object sender, RoutedEventArgs e) => AppHost.OpenSponsorPage();
 
     private void SendEmail_Click(object sender, RoutedEventArgs e) => OpenUrl("mailto:" + ContactEmail);
 

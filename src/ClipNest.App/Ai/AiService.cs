@@ -8,7 +8,8 @@ namespace ClipNest.App.Ai;
 
 /// <summary>
 /// AI features over the user's own OpenAI-compatible endpoint: asking about a screenshot (chat window) and
-/// translating it in place (pin). Nothing is sent before the user has agreed once.
+/// translating it in place (pin), the latter also through a machine translation service with the user's own key.
+/// Nothing is sent before the user has agreed once (per service).
 /// </summary>
 internal sealed class AiService : IDisposable
 {
@@ -17,14 +18,14 @@ internal sealed class AiService : IDisposable
     private const int ReportId = 1003;
 
     private readonly AppHost _host;
-    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<PinWindow, object> _aiTranslated = []; // pins showing AI output (policy 11.16)
 
     public AiService(AppHost host)
     {
         _host = host;
         host.Pins.MenuExtensions.Add((AskId, "Pin_AskAi", pin => Ask(pin.Current, pin.Lines), () => IsConfigured));
-        host.Pins.MenuExtensions.Add((TranslateId, "Pin_Translate", pin => _ = TranslateAsync(pin.Current, default, pin), () => IsConfigured));
-        host.Pins.PinMenuExtensions.Add((ReportId, "Ai_ReportContent", _ => host.ReportAiContent("AI translation"), pin => _aiTranslated.TryGetValue(pin, out _)));
+        host.Pins.MenuExtensions.Add((TranslateId, "Pin_Translate", pin => _ = TranslateAsync(pin.Current, default, pin), () => IsTranslationConfigured));
+        // Policy 11.16: only pins whose translation came from a generative AI model get "Report content".
+        host.Pins.PinMenuExtensions.Add((ReportId, "Ai_ReportContent", _ => host.ReportAiContent("AI translation"), pin => pin.AlternateIsAiGenerated));
     }
 
     public AiClient Client { get; } = new();
@@ -69,6 +70,59 @@ internal sealed class AiService : IDisposable
         return true;
     }
 
+    // ---------- screenshot translation engines ----------
+
+    private HttpClient? _translateHttp;
+
+    private HttpClient TranslateHttp => _translateHttp ??= MachineTranslationEngine.CreateHttpClient();
+
+    /// <summary>The selected translation engine can be used: the AI service is set up, or the translation service has its keys.</summary>
+    public bool IsTranslationConfigured => IsTranslationEngineConfigured(_host.Settings.TranslateEngine);
+
+    public bool IsTranslationEngineConfigured(string id) =>
+        id == TranslationEngines.Ai ? IsConfigured : TranslationEngines.HasCredentials(_host.Settings, id);
+
+    /// <summary>The engine <paramref name="id"/> (default: the selected one) with the saved credentials.</summary>
+    public ITranslationEngine CreateTranslationEngine(string? id = null)
+    {
+        var s = _host.Settings;
+        return (id ?? s.TranslateEngine) switch
+        {
+            TranslationEngines.Azure => new AzureTranslationEngine(TranslateHttp, SecretStore.Unprotect(s.AzureTranslatorKey), s.AzureTranslatorRegion),
+            TranslationEngines.DeepL => new DeepLTranslationEngine(TranslateHttp, SecretStore.Unprotect(s.DeepLKey)),
+            TranslationEngines.Google => new GoogleTranslationEngine(TranslateHttp, SecretStore.Unprotect(s.GoogleTranslateKey)),
+            TranslationEngines.Baidu => new BaiduTranslationEngine(TranslateHttp, s.BaiduAppId, SecretStore.Unprotect(s.BaiduSecret)),
+            TranslationEngines.Tencent => new TencentTranslationEngine(TranslateHttp, SecretStore.Unprotect(s.TencentSecretId),
+                SecretStore.Unprotect(s.TencentSecretKey), s.TencentRegion),
+            _ => new LlmTranslationEngine(Client, Endpoint),
+        };
+    }
+
+    /// <summary>
+    /// Asks once per translation service whether recognized text may be sent to it (the AI engine uses the AI consent).
+    /// New credentials for the same service don't ask again; another service does.
+    /// </summary>
+    public bool EnsureTranslateConsent(nint owner, ITranslationEngine engine)
+    {
+        if (engine.IsGenerativeAi) return EnsureConsent(owner);
+        if (_host.Settings.TranslateConsentEngine == engine.Id) return true;
+        var body = Loc.Format("Translate_ConsentBody", Loc.Get("Translate_Engine_" + engine.Id), engine.Host);
+        if (!NativeDialogs.Confirm(owner, body, Loc.Get("Translate_ConsentTitle"))) return false;
+        _host.Settings.TranslateConsentEngine = engine.Id;
+        _host.SaveSettings();
+        return true;
+    }
+
+    /// <summary>A translation failure in words the user can act on (machine translation errors point to its settings).</summary>
+    public static string DescribeTranslation(Exception e, ITranslationEngine engine) => engine.IsGenerativeAi ? Describe(e) : e switch
+    {
+        AiException { Kind: AiErrorKind.Unauthorized } a => Loc.Format("Translate_ErrorKey", a.Message),
+        AiException { Kind: AiErrorKind.BadReply } => Loc.Get("Translate_ErrorReply"),
+        _ => Describe(e),
+    };
+
+    // ---------- end of screenshot translation engines ----------
+
     /// <summary>Opens a chat about the image.</summary>
     public void Ask(PinImage image, IReadOnlyList<OcrLine>? knownLines = null)
     {
@@ -85,7 +139,9 @@ internal sealed class AiService : IDisposable
     /// </summary>
     public async Task TranslateAsync(PinImage image, PointI position, PinWindow? existing)
     {
-        if (!IsConfigured || !EnsureConsent(existing?.Handle ?? 0)) return;
+        if (!IsTranslationConfigured) return;
+        var engine = CreateTranslationEngine();
+        if (!EnsureTranslateConsent(existing?.Handle ?? 0, engine)) return;
         var pin = existing ?? _host.Pins.Pin(image, position);
         pin.Status = Loc.Get("Ai_Translating");
         try
@@ -99,18 +155,16 @@ internal sealed class AiService : IDisposable
             var blocks = Translation.Group(lines);
             var target = Translation.TargetLanguage(_host.Settings.AiTranslateTo, string.Join(' ', blocks.Select(b => b.Text)));
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-            var reply = await Client.CompleteAsync(Endpoint, Translation.Prompt(blocks.Select(b => b.Text).ToList(), target), cts.Token);
-            var texts = Translation.ParseReply(reply, blocks.Count) ?? throw new AiException(AiErrorKind.BadReply, reply);
+            var texts = await engine.TranslateAsync(blocks.Select(b => b.Text).ToList(), target, cts.Token);
             var translated = await Task.Run(() => TranslationRenderer.Render(image, blocks, texts));
             if (pin.IsClosed) return;
-            pin.ShowAlternate(translated);
-            _aiTranslated.AddOrUpdate(pin, true);
+            pin.ShowAlternate(translated, aiGenerated: engine.IsGenerativeAi);
             pin.Status = null;
         }
         catch (Exception e)
         {
-            Log.Warn($"Translate: {e.GetType().Name}: {e.Message}");
-            await ShowStatusAsync(pin, Describe(e));
+            Log.Warn($"Translate ({engine.Id}): {e.GetType().Name}: {(e is AiException a ? a.Kind.ToString() : "")} {e.Message}");
+            await ShowStatusAsync(pin, DescribeTranslation(e, engine));
         }
     }
 
@@ -131,8 +185,14 @@ internal sealed class AiService : IDisposable
         AiException { Kind: AiErrorKind.Network } a => Loc.Format("Ai_ErrorNetwork", a.Message),
         AiException { Kind: AiErrorKind.Timeout } or OperationCanceledException => Loc.Get("Ai_ErrorTimeout"),
         AiException { Kind: AiErrorKind.BadReply } => Loc.Get("Ai_ErrorReply"),
+        AiException { Kind: AiErrorKind.QuotaExceeded } a => Loc.Format("Translate_ErrorQuota", a.Message),
+        AiException { Kind: AiErrorKind.ServiceNotEnabled } a => Loc.Format("Translate_ErrorNotEnabled", a.Message),
         _ => Loc.Format("Ai_ErrorOther", e.Message),
     };
 
-    public void Dispose() => Client.Dispose();
+    public void Dispose()
+    {
+        Client.Dispose();
+        _translateHttp?.Dispose();
+    }
 }

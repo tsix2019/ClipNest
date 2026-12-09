@@ -36,8 +36,9 @@ public sealed unsafe class ClipboardReader(ImageProcessor images, Func<bool> ign
             if (IsClipboardFormatAvailable(ClipboardFormats.Html)) html = ReadAnsi(ClipboardFormats.Html, Encoding.UTF8);
 
             // Bitmaps only matter when there is no text: Office renders a full image of the selection
-            // on demand, which is slow and would always be discarded.
-            if (files is null && text is null)
+            // on demand, which is slow and would always be discarded. A single image file alongside a
+            // bitmap is an app (QQ, WeChat, Firefox) handing out a temp copy it will delete: keep the pixels.
+            if ((files is null && text is null) || ClipClassifier.IsSingleImageFile(files))
             {
                 if (IsClipboardFormatAvailable(ClipboardFormats.Png))
                 {

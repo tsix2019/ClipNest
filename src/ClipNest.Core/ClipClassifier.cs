@@ -9,7 +9,7 @@ public static class ClipClassifier
     /// <summary>Returns null when the snapshot holds nothing worth recording.</summary>
     public static ClipKind? TryClassify(ClipboardSnapshot s)
     {
-        if (s.HasFiles) return ClipKind.File;
+        if (s.HasFiles) return s.HasImage && IsSingleImageFile(s.Files) ? ClipKind.Image : ClipKind.File;
         if (s.HasImage && !s.HasText) return ClipKind.Image;
         if (!s.HasText) return null;
 
@@ -19,6 +19,19 @@ public static class ClipClassifier
         if (!string.IsNullOrEmpty(s.Rtf) || !string.IsNullOrEmpty(s.Html)) return ClipKind.RichText;
         return ClipKind.Text;
     }
+
+    private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".png", ".jpg", ".jpeg", ".jfif", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".ico", ".heic", ".avif",
+    };
+
+    /// <summary>
+    /// True when the file list is exactly one image file. Apps such as QQ, WeChat and Firefox copy an image as
+    /// a bitmap plus a file drop pointing at a temporary copy they delete later; Explorer copies of image files
+    /// carry no bitmap, so they stay files.
+    /// </summary>
+    public static bool IsSingleImageFile(IReadOnlyList<string>? files) =>
+        files is [var only] && ImageExtensions.Contains(Path.GetExtension(only));
 
     /// <summary>
     /// A color is a lone 6- or 8-digit hex value. Without a leading '#', it must contain at least one

@@ -37,6 +37,22 @@ public class ClipClassifierTests
         Assert.Equal(ClipKind.File, ClipClassifier.Classify(new ClipboardSnapshot { Files = ["C:\\a.txt"], Text = "x" }));
 
     [Fact]
+    public void Single_image_file_with_bitmap_is_image() =>
+        Assert.Equal(ClipKind.Image, ClipClassifier.Classify(new ClipboardSnapshot { Files = [@"C:\Temp\1796_d.PNG"], Png = [1] }));
+
+    [Fact]
+    public void Image_file_without_bitmap_stays_file() =>
+        Assert.Equal(ClipKind.File, ClipClassifier.Classify(new ClipboardSnapshot { Files = [@"C:\a.png"] }));
+
+    [Fact]
+    public void Several_image_files_with_bitmap_stay_files() =>
+        Assert.Equal(ClipKind.File, ClipClassifier.Classify(new ClipboardSnapshot { Files = [@"C:\a.png", @"C:\b.png"], Png = [1] }));
+
+    [Fact]
+    public void Non_image_file_with_bitmap_stays_file() =>
+        Assert.Equal(ClipKind.File, ClipClassifier.Classify(new ClipboardSnapshot { Files = [@"C:\a.docx"], Png = [1] }));
+
+    [Fact]
     public void Image_with_html_only_is_image() =>
         Assert.Equal(ClipKind.Image, ClipClassifier.Classify(new ClipboardSnapshot { Png = [1], Html = "<img>" }));
 

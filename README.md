@@ -15,6 +15,10 @@
 </p>
 
 <p align="center">
+  <a href="https://get.microsoft.com/installer/download/9p7lz8nsx45f?referrer=appbadge" target="_self"><img src="https://get.microsoft.com/images/zh-cn%20dark.svg" width="200" alt="从 Microsoft Store 获取" /></a>
+</p>
+
+<p align="center">
   <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/tsix2019/ClipNest?include_prereleases&label=%E4%B8%8B%E8%BD%BD&color=8B5CF6" alt="下载" /></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows" alt="Windows 10 | 11" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/%E5%BC%80%E6%BA%90-MIT-10B981" alt="MIT" /></a>
@@ -128,7 +132,9 @@
 
 > 需要 Windows 10 1809 或更高版本，不用另外安装任何运行库。
 
-**方式一：Microsoft Store**（即将上架，上架后自动更新）
+**方式一：[Microsoft Store](https://apps.microsoft.com/detail/9p7lz8nsx45f)**（推荐，自动更新，没有 SmartScreen 提示）
+
+<a href="https://get.microsoft.com/installer/download/9p7lz8nsx45f?referrer=appbadge" target="_self"><img src="https://get.microsoft.com/images/zh-cn%20dark.svg" width="200" alt="从 Microsoft Store 获取" /></a>
 
 **方式二：从 [Releases](../../releases/latest) 下载**（Intel / AMD 电脑选 `x64`，骁龙等 ARM 电脑选 `arm64`）
 

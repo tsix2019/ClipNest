@@ -103,6 +103,8 @@ kbd {
 .shot { margin: 48px auto 0; border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; border: 1px solid var(--line); }
 
 /* Pills */
+.store-badge { margin-top: 20px; }
+.store-badge img { display: block; margin: 0 auto; width: 200px; height: auto; }
 .pills { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 28px; }
 .pill { padding: 6px 14px; border-radius: 999px; background: var(--bg-alt); color: var(--muted); font-size: 14px; }
 

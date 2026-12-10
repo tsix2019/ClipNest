@@ -14,6 +14,10 @@
   <a href="README.md">中文</a>
 </p>
 
+<p align="center">
+  <a href="https://get.microsoft.com/installer/download/9p7lz8nsx45f?referrer=appbadge" target="_self"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get it from Microsoft Store" /></a>
+</p>
+
 <p align="center"><img src="docs/images/hero-light.webp" alt="The ClipNest panel" /></p>
 
 Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> and a card panel slides up from the bottom of the screen with everything you copied recently: text, images, files, links and colors. Pick one with the arrow keys, press <kbd>Enter</kbd>, and it is pasted into the app you were using.
@@ -43,7 +47,7 @@ Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> and a card panel slides up f
 
 Requires Windows 10 1809 or later. Nothing else to install.
 
-- **Microsoft Store** (coming soon, with automatic updates).
+- **[Microsoft Store](https://apps.microsoft.com/detail/9p7lz8nsx45f)** (recommended: automatic updates, no SmartScreen warning).
 - **[Releases](../../releases/latest)**: pick `x64` for Intel / AMD PCs or `arm64` for ARM PCs.
   - `ClipNest-Setup-win-x64.exe`: **recommended** installer, no admin rights needed.
   - `ClipNest-win-x64.zip`: portable, unzip and run `ClipNest.exe`.
